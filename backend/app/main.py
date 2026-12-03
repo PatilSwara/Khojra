@@ -10,7 +10,7 @@ from backend.app.models import Job
 @asynccontextmanager
 async def lifespan(app):
     if os.getenv("KHOJRA_ALLOW_LIVE_IMPORT", "false").lower() != "false":
-        raise RuntimeError("Live imports are not implemented or allowed in Stage 3")
+        raise RuntimeError("Live imports are not implemented or allowed in Stage 4")
     yield
 
 

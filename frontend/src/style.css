@@ -497,6 +497,40 @@ dd {
   color: #244d42;
   box-shadow: 0 2px 7px #1d3b3020;
 }
+.retrieval-settings {
+  margin-bottom: 20px;
+}
+.field-label {
+  font-size: 12px;
+  font-weight: 650;
+  margin: 0 0 9px;
+}
+.retrieval-switch {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid #dce3d7;
+  border-radius: 9px;
+  background: #e9eee5;
+}
+.retrieval-switch button {
+  min-width: 0;
+  border: 0;
+  padding: 8px 3px;
+  background: transparent;
+  font-size: 10px;
+  font-weight: 650;
+}
+.retrieval-switch button.active {
+  background: #fffefa;
+  color: #244d42;
+  box-shadow: 0 2px 7px #1d3b3020;
+}
+.retrieval-switch button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
 .profile-summary {
   font-size: 12px;
   line-height: 1.5;
@@ -843,6 +877,7 @@ summary:focus-visible {
     flex: 1;
   }
   aside .match-summary,
+  aside .retrieval-settings,
   aside .profile-summary,
   aside .secondary-wide,
   aside .note {

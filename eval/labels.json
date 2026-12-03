@@ -1,0 +1,41 @@
+{
+  "label_status": "provisional_agent_judgments_not_user_reviewed",
+  "description": "Synthetic-fixture search intents; missing grades mean 0 relevance. These labels do not measure real job quality or India coverage.",
+  "profile": {
+    "skills": ["Python", "SQL", "FastAPI"],
+    "graduation_year": 2028,
+    "country_code": "IN",
+    "preferred_roles": ["backend", "data"],
+    "preferred_locations": ["Bengaluru", "Hyderabad", "Remote"],
+    "preferred_work_modes": ["hybrid", "remote"],
+    "max_duration_months": 3,
+    "min_stipend_monthly_inr": 15000,
+    "hard_constraints": {"duration": false, "stipend": false, "location": false, "work_mode": false}
+  },
+  "expected_eligibility": {
+    "fixture-001": "compatible", "fixture-002": "unknown", "fixture-003": "incompatible",
+    "fixture-004": "unknown", "fixture-005": "incompatible", "fixture-007": "unknown",
+    "fixture-008": "unknown", "fixture-010": "unknown", "fixture-011": "unknown",
+    "fixture-012": "unknown", "fixture-013": "unknown", "fixture-014": "unknown"
+  },
+  "queries": [
+    {"id": "q01", "split": "development", "query": "backend APIs", "grades": {"fixture-001": 3, "fixture-014": 3, "fixture-002": 2, "fixture-012": 1}},
+    {"id": "q02", "split": "development", "query": "server-side Python internship", "grades": {"fixture-001": 3, "fixture-014": 3, "fixture-002": 2, "fixture-012": 1}},
+    {"id": "q03", "split": "development", "query": "database queries", "grades": {"fixture-014": 3, "fixture-012": 3, "fixture-001": 2, "fixture-007": 1}},
+    {"id": "q04", "split": "development", "query": "data ingestion pipelines", "grades": {"fixture-012": 3, "fixture-004": 2, "fixture-010": 1}},
+    {"id": "q05", "split": "development", "query": "SQL analysis reports", "grades": {"fixture-004": 3, "fixture-012": 2, "fixture-001": 1, "fixture-010": 1}},
+    {"id": "q06", "split": "development", "query": "machine learning model evaluation", "grades": {"fixture-010": 3, "fixture-011": 1}},
+    {"id": "q07", "split": "reserved", "query": "automated API testing", "grades": {"fixture-011": 3, "fixture-001": 2, "fixture-007": 1}},
+    {"id": "q08", "split": "reserved", "query": "React interface accessibility", "grades": {"fixture-008": 3, "fixture-013": 3}},
+    {"id": "q09", "split": "reserved", "query": "TypeScript form components", "grades": {"fixture-013": 3, "fixture-008": 2}},
+    {"id": "q10", "split": "reserved", "query": "Java backend services", "grades": {"fixture-007": 3}},
+    {"id": "q11", "split": "reserved", "query": "JavaScript frontend", "grades": {"fixture-008": 3, "fixture-013": 2}},
+    {"id": "q12", "split": "development", "query": "remote FastAPI work", "grades": {"fixture-014": 3, "fixture-001": 1}},
+    {"id": "q13", "split": "development", "query": "platform monitoring", "grades": {"fixture-002": 3, "fixture-011": 1}},
+    {"id": "q14", "split": "development", "query": "hybrid Bengaluru Python", "grades": {"fixture-001": 3, "fixture-010": 2, "fixture-002": 1, "fixture-014": 1}},
+    {"id": "q15", "split": "reserved", "query": "quality assurance defects", "grades": {"fixture-011": 3, "fixture-001": 1, "fixture-007": 1}},
+    {"id": "q16", "split": "development", "query": "Python web service development", "grades": {"fixture-001": 3, "fixture-014": 3, "fixture-002": 2, "fixture-011": 1}},
+    {"id": "q17", "split": "development", "query": "data transformations with PostgreSQL", "grades": {"fixture-012": 3, "fixture-014": 2, "fixture-004": 1}},
+    {"id": "q18", "split": "reserved", "query": "accessible UI keyboard navigation", "grades": {"fixture-008": 3, "fixture-013": 2}}
+  ]
+}

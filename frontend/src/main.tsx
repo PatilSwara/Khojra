@@ -16,13 +16,16 @@ import "./style.css";
 
 type View = "discover" | "saved" | "profile";
 type Mode = "matches" | "keywords";
+type RetrievalMethod = "keyword" | "semantic" | "hybrid";
 type Facets = { locations: string[]; roles: string[] };
 
 function App() {
   const [view, setView] = useState<View>("discover");
   const [mode, setMode] = useState<Mode>("matches");
+  const [retrieval, setRetrieval] = useState<RetrievalMethod>("keyword");
   const [query, setQuery] = useState("");
   const [submitted, setSubmitted] = useState("");
+  const [searchMessage, setSearchMessage] = useState("");
   const [filters, setFilters] = useState<BaselineFilters>(emptyFilters);
   const [strict, setStrict] = useState(false);
   const [page, setPage] = useState(1);
@@ -88,6 +91,7 @@ function App() {
     let endpoint = "/api/matches";
     if (mode === "matches") {
       params.set("strict", String(strict));
+      params.set("retrieval", retrieval);
     } else {
       endpoint = "/api/search";
       params.set("include_unknown", String(filters.include_unknown));
@@ -119,7 +123,7 @@ function App() {
         if (!controller.signal.aborted) setBusy(false);
       });
     return () => controller.abort();
-  }, [ready, view, mode, submitted, filters, strict, page, refresh]);
+  }, [ready, view, mode, retrieval, submitted, filters, strict, page, refresh]);
 
   useEffect(() => {
     if (!ready || view !== "saved") return;
@@ -158,6 +162,8 @@ function App() {
   function clear() {
     setQuery("");
     setSubmitted("");
+    setRetrieval("keyword");
+    setSearchMessage("");
     setFilters(emptyFilters);
     setStrict(false);
     setPage(1);
@@ -345,14 +351,25 @@ function App() {
                 aria-pressed={mode === "keywords"}
                 onClick={() => selectMode("keywords")}
               >
-                Keyword baseline
+                Raw keyword baseline
               </button>
             </div>
             <form
               className="searchbar"
               onSubmit={(event) => {
                 event.preventDefault();
-                setSubmitted(query);
+                if (
+                  mode === "matches" &&
+                  retrieval !== "keyword" &&
+                  !query.trim()
+                ) {
+                  setSearchMessage(
+                    "Enter a search query for semantic or hybrid retrieval.",
+                  );
+                  return;
+                }
+                setSearchMessage("");
+                setSubmitted(query.trim());
                 setPage(1);
               }}
             >
@@ -369,6 +386,11 @@ function App() {
               />
               <button className="primary">Search internships ↗</button>
             </form>
+            {searchMessage && (
+              <p className="form-message" role="alert">
+                {searchMessage}
+              </p>
+            )}
             <div className="workspace">
               {mode === "keywords" ? (
                 <aside>
@@ -476,6 +498,40 @@ function App() {
                   <div className="filter-heading">
                     <h2>Your match settings</h2>
                   </div>
+                  <div className="retrieval-settings">
+                    <p className="field-label">Retrieval method</p>
+                    <div
+                      className="retrieval-switch"
+                      role="group"
+                      aria-label="Retrieval method"
+                    >
+                      {(
+                        ["keyword", "semantic", "hybrid"] as RetrievalMethod[]
+                      ).map((method) => (
+                        <button
+                          key={method}
+                          className={retrieval === method ? "active" : ""}
+                          aria-pressed={retrieval === method}
+                          disabled={method !== "keyword" && !submitted.trim()}
+                          onClick={() => {
+                            setRetrieval(method);
+                            setPage(1);
+                          }}
+                        >
+                          {formatLabel(method)}
+                        </button>
+                      ))}
+                    </div>
+                    <p className="help">
+                      {!submitted.trim()
+                        ? "Search first to enable semantic and hybrid retrieval."
+                        : retrieval === "keyword"
+                          ? "Keyword uses listing words. Choose another method to compare on this same query."
+                          : retrieval === "semantic"
+                            ? "Semantic retrieval uses meaning-based similarity, not proof of skills or eligibility."
+                            : "Hybrid combines keyword and semantic ranks; it does not verify job requirements."}
+                    </p>
+                  </div>
                   {hasPreferences ? (
                     <>
                       <p className="profile-summary">
@@ -533,9 +589,14 @@ function App() {
                   <div className="note">
                     <strong>How ranking works</strong>
                     <p>
-                      Keyword relevance and your saved preferences order jobs
-                      without confirmed conflicts. The points are relative,
-                      never hiring odds.
+                      {retrieval === "keyword"
+                        ? "Keyword relevance"
+                        : retrieval === "semantic"
+                          ? "Semantic similarity"
+                          : "Combined retrieval"}{" "}
+                      and your saved preferences order jobs without confirmed
+                      conflicts. Points are relative within this method, never
+                      hiring odds.
                     </p>
                   </div>
                 </aside>
@@ -555,12 +616,12 @@ function App() {
                         ? "Searching locally…"
                         : error
                           ? "Unable to load results"
-                          : `${total} fictional ${mode === "matches" ? "matches" : "internships"} · ${mode === "matches" ? "profile-based ranking" : "keyword baseline"}`}
+                          : `${total} fictional ${mode === "matches" ? "matches" : "internships"} · ${mode === "matches" ? `${retrieval} retrieval + profile ranking` : "raw keyword baseline"}`}
                     </p>
                   </div>
                   <span className="pill">
                     {mode === "matches"
-                      ? "Relative ranking"
+                      ? `${formatLabel(retrieval)} ranking`
                       : submitted
                         ? "Keyword relevance"
                         : "Title A–Z"}
@@ -604,7 +665,13 @@ function App() {
                         rank={match ? (page - 1) * 6 + index + 1 : undefined}
                         saved={savedIds.has(job.id)}
                         saving={savingId === job.id}
-                        onOpen={() => setSelected({ job, match })}
+                        onOpen={() =>
+                          setSelected({
+                            job,
+                            match,
+                            retrieval: match ? retrieval : undefined,
+                          })
+                        }
                         onSave={() => toggleSaved(job.id)}
                       />
                     ))}
@@ -635,7 +702,7 @@ function App() {
         )}
         <footer>
           <span>khojra · Built for the beginning.</span>
-          <span>Stage 3 / Offline matching</span>
+          <span>Stage 4 / Offline retrieval comparison</span>
         </footer>
       </main>
       <JobDialog

@@ -3,7 +3,7 @@
 Students enter skills, graduation year, role preferences, locations, work mode, duration and stipend preferences through forms; search stored jobs; inspect ranked matches and evidence; save jobs; edit preferences. No chatbot, conversation memory, agent tools, generative LLM, automatic applications or resume generation.
 
 ## Architecture
-React/TypeScript/Vite -> Python/FastAPI/Pydantic -> PostgreSQL with SQLAlchemy/Alembic, full-text search and pgvector. Local embeddings after keyword baseline. Modular monolith with sources, ingestion, profiles, eligibility, retrieval, ranking and evaluation. pytest/browser tests, Docker Compose and CI when available. Avoid unnecessary tables/services.
+React/TypeScript/Vite -> Python/FastAPI/Pydantic -> PostgreSQL with SQLAlchemy/Alembic and full-text search. Stage 4 stores pinned local embeddings in PostgreSQL JSONB and computes exact cosine in Python because the bundled database lacks pgvector; the user approved this small-corpus fallback. Move to pgvector or another bounded database vector index before claiming large-index performance. Modular monolith with sources, ingestion, profiles, eligibility, retrieval, ranking and evaluation. pytest/browser tests, Docker Compose and CI when available. Avoid unnecessary tables/services.
 
 ## Source candidate (not yet verified)
 JSearch direct free plan; official references:

@@ -1,4 +1,4 @@
-"""Explicit local fixture import. No provider integration exists in Stage 2."""
+"""Explicit local fixture import. No provider integration exists in Stage 4."""
 
 import argparse
 import hashlib

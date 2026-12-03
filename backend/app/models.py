@@ -1,6 +1,15 @@
 import uuid
 
-from sqlalchemy import Boolean, Computed, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    Computed,
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+)
 from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -82,3 +91,23 @@ class SavedJob(Base):
         String(80), ForeignKey("jobs.id", ondelete="CASCADE"), primary_key=True
     )
     saved_at: Mapped[object] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class JobEmbedding(Base):
+    """Versioned local embedding stored in PostgreSQL until pgvector is available."""
+
+    __tablename__ = "job_embeddings"
+    __table_args__ = (
+        CheckConstraint(
+            "jsonb_typeof(embedding) = 'array' AND jsonb_array_length(embedding) = 384",
+            name="embedding_384_dimensions",
+        ),
+    )
+
+    job_id: Mapped[str] = mapped_column(
+        String(80), ForeignKey("jobs.id", ondelete="CASCADE"), primary_key=True
+    )
+    model_key: Mapped[str] = mapped_column(String(160), nullable=False)
+    content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    embedding: Mapped[list] = mapped_column(JSONB, nullable=False)
+    updated_at: Mapped[object] = mapped_column(DateTime(timezone=True), nullable=False)

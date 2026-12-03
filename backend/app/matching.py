@@ -197,7 +197,9 @@ def eligibility(job, profile: ProfileInput) -> dict:
     return {"status": status, "checks": checks}
 
 
-def score_components(job, profile: ProfileInput, keyword_relative: float) -> dict:
+def score_components(
+    job, profile: ProfileInput, retrieval_relative: float, retrieval_component="keyword"
+) -> dict:
     job_skills = {normalize_skill(x) for x in job.skills}
     user_skills = {normalize_skill(x) for x in profile.skills}
     skill_fraction = (
@@ -205,7 +207,7 @@ def score_components(job, profile: ProfileInput, keyword_relative: float) -> dic
     )
     locations = {normalize_location(x) for x in profile.preferred_locations}
     components = {
-        "keyword": 30.0 * keyword_relative,
+        retrieval_component: 30.0 * retrieval_relative,
         "skills": 25.0 * skill_fraction,
         "role": 15.0 if job.role in profile.preferred_roles else 0.0,
         "location": 10.0 if normalize_location(job.location) in locations else 0.0,
@@ -350,12 +352,15 @@ def explanations(job, profile: ProfileInput, eligibility_result: dict) -> list[d
 def match_job(
     job,
     profile: ProfileInput,
-    keyword_relative: float,
+    retrieval_relative: float,
     saved: bool,
     eligibility_result: dict | None = None,
+    retrieval_component: str = "keyword",
 ) -> dict:
     eligibility_result = eligibility_result or eligibility(job, profile)
-    components = score_components(job, profile, keyword_relative)
+    components = score_components(
+        job, profile, retrieval_relative, retrieval_component=retrieval_component
+    )
     return {
         "eligibility": eligibility_result,
         "ranking": {

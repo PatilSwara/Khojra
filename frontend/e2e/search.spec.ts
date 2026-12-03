@@ -175,6 +175,7 @@ async function localDemo(page: Page) {
       return reply({ job_id: id, saved: saved.has(id) });
     }
     if (path === "/api/matches") {
+      const retrieval = url.searchParams.get("retrieval") || "keyword";
       const rows =
         url.searchParams.get("strict") === "true"
           ? matches.slice(0, 1)
@@ -185,7 +186,8 @@ async function localDemo(page: Page) {
         total: items.length,
         page: 1,
         page_size: 6,
-        mode: "matching",
+        mode: `personalized-${retrieval}`,
+        retrieval_mode: retrieval,
         synthetic: true,
       });
     }
@@ -226,7 +228,7 @@ test("match details explain eligibility and relative ranking", async ({
   ).toBeVisible();
   await expect(page.getByText("Listing status unverified")).toBeVisible();
   await page.screenshot({
-    path: "test-results/stage3-desktop.png",
+    path: "test-results/stage4-desktop.png",
     fullPage: true,
   });
   await page
@@ -322,6 +324,52 @@ test("keyword baseline stays separate and saved closed jobs keep status", async 
   expect(demo.externalRequests).toEqual([]);
 });
 
+test("retrieval methods share a query and model errors are visible", async ({
+  page,
+}) => {
+  const demo = await localDemo(page);
+  const semantic = page.getByRole("button", { name: "Semantic", exact: true });
+  const hybrid = page.getByRole("button", { name: "Hybrid", exact: true });
+  await expect(semantic).toBeDisabled();
+  await expect(hybrid).toBeDisabled();
+  await page
+    .getByLabel("Search internships", { exact: true })
+    .fill("backend APIs");
+  await page.getByRole("button", { name: "Search internships" }).click();
+  await expect(semantic).toBeEnabled();
+  const semanticResponse = page.waitForResponse((response) =>
+    response.url().includes("retrieval=semantic"),
+  );
+  await semantic.click();
+  await semanticResponse;
+  await expect(
+    page.getByText("semantic retrieval + profile ranking"),
+  ).toBeVisible();
+  const hybridResponse = page.waitForResponse((response) =>
+    response.url().includes("retrieval=hybrid"),
+  );
+  await hybrid.click();
+  await hybridResponse;
+  await expect(
+    page.getByText("hybrid retrieval + profile ranking"),
+  ).toBeVisible();
+  await page.route("**/api/matches?*retrieval=semantic*", (route) =>
+    route.fulfill({
+      status: 503,
+      contentType: "application/json",
+      body: JSON.stringify({ detail: "Local embedding model is missing." }),
+    }),
+  );
+  await semantic.click();
+  await expect(page.getByRole("alert")).toContainText(
+    "Local embedding model is missing.",
+  );
+  await expect(
+    page.getByText("hybrid retrieval + profile ranking"),
+  ).toHaveCount(0);
+  expect(demo.externalRequests).toEqual([]);
+});
+
 test("mobile layout remains usable", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const demo = await localDemo(page);
@@ -329,7 +377,7 @@ test("mobile layout remains usable", async ({ page }) => {
     page.getByRole("heading", { name: "Find your starting point." }),
   ).toBeVisible();
   await page.screenshot({
-    path: "test-results/stage3-mobile.png",
+    path: "test-results/stage4-mobile.png",
     fullPage: true,
   });
   await page.getByRole("button", { name: "Your profile" }).click();

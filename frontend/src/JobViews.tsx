@@ -1,7 +1,11 @@
 import { useEffect, useRef } from "react";
 import { type Job, type Match, formatLabel, formatMoney } from "./types";
 
-export type SelectedJob = { job: Job; match?: Match };
+export type SelectedJob = {
+  job: Job;
+  match?: Match;
+  retrieval?: "keyword" | "semantic" | "hybrid";
+};
 
 function statusText(job: Job) {
   if (job.status === "closed") return "Closed listing";
@@ -158,8 +162,13 @@ export function JobDialog({
               <section className="detail-section">
                 <h3>Why it appears here</h3>
                 <p className="help">
-                  Ranking points help order these results. They are not your
-                  chances of getting hired.
+                  {selected?.retrieval &&
+                    `${formatLabel(selected.retrieval)} retrieval. `}
+                  Ranking points are relative within this method.
+                  {selected?.retrieval !== "keyword" &&
+                    selected?.retrieval &&
+                    " Semantic similarity does not prove skills or eligibility."}{" "}
+                  These are not your chances of getting hired.
                 </p>
                 <p className="rank-points">
                   {match.ranking.score.toFixed(2)} relative ranking points

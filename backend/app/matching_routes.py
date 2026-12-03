@@ -1,14 +1,21 @@
 """Offline profile, personalised matching, and saved-job routes."""
 
 from datetime import datetime, timezone
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
-from sqlalchemy import delete, func, literal, select
+from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from backend.app.matching import eligibility, match_job
+from backend.app.embeddings import MODEL_KEY, ModelUnavailable
 from backend.app.models import Job, SavedJob, UserProfile
+from backend.app.retrieval import (
+    CANDIDATE_BUDGET,
+    EmbeddingsOutdated,
+    personalized_order,
+    retrieve,
+)
 from backend.app.schemas import ProfileInput
 from backend.app.sessions import current_user_id, get_db, open_session, verify_origin
 
@@ -62,6 +69,7 @@ def put_profile(
 @router.get("/matches")
 def matches(
     q: str = Query("", max_length=200),
+    retrieval: Literal["keyword", "semantic", "hybrid"] = "keyword",
     strict: bool = False,
     page: int = Query(1, ge=1, le=1000),
     page_size: int = Query(10, ge=1, le=50),
@@ -70,53 +78,37 @@ def matches(
 ):
     profile = ProfileInput.model_validate(profile_data(owned_profile(db, user_id)))
     query_text = q.strip()
-    text_query = func.websearch_to_tsquery("english", query_text)
-    raw_rank = (
-        func.ts_rank_cd(Job.search_document, text_query).label("raw_rank")
-        if query_text
-        else literal(0.0).label("raw_rank")
-    )
-    conditions = [Job.status != "closed", Job.is_internship.is_(True)]
-    if query_text:
-        conditions.append(Job.search_document.op("@@")(text_query))
-    # Stage 3 scans the stored keyword matches before ranking. This is correct for
-    # the small offline corpus, but needs bounded retrieval for a large live index.
-    rows = db.execute(select(Job, raw_rank).where(*conditions)).all()
-    eligible_rows = []
-    for job, raw_score in rows:
-        result = eligibility(job, profile)
-        status = result["status"]
-        if status == "incompatible" or (strict and status == "unknown"):
-            continue
-        eligible_rows.append((job, raw_score, result))
-    maximum_rank = max((float(rank or 0) for _, rank, _ in eligible_rows), default=0.0)
+    try:
+        candidates = retrieve(db, profile, query_text, retrieval, strict)
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from error
+    except (ModelUnavailable, EmbeddingsOutdated) as error:
+        raise HTTPException(503, str(error)) from error
     saved_ids = set(
         db.scalars(select(SavedJob.job_id).where(SavedJob.user_id == user_id)).all()
     )
-    results = []
-    for job, raw_score, eligibility_result in eligible_rows:
-        relative = float(raw_score or 0) / maximum_rank if maximum_rank else 0.0
-        result = match_job(
-            job, profile, relative, job.id in saved_ids, eligibility_result
-        )
-        results.append({"job": public_job(job), **result})
-    results.sort(
-        key=lambda result: (
-            -result["ranking"]["score"],
-            result["job"]["title"].casefold(),
-            result["job"]["id"],
-        )
-    )
+    results = [
+        {"job": public_job(item.job), **match}
+        for item, match in personalized_order(candidates, profile, retrieval, saved_ids)
+    ]
     start = (page - 1) * page_size
     return {
         "items": results[start : start + page_size],
         "total": len(results),
         "page": page,
         "page_size": page_size,
-        "mode": "personalized-keyword",
+        "mode": f"personalized-{retrieval}",
+        "retrieval_mode": retrieval,
+        "candidate_budget": CANDIDATE_BUDGET,
+        "embedding_model": MODEL_KEY if retrieval != "keyword" else None,
         "synthetic": True,
-        "score_note": "Relative ordering score, not a hiring probability.",
-        "scope_note": "Stage 3 ranks all matching stored jobs in memory; large-index retrieval is a later stage.",
+        "score_note": "Relative ordering points within this method, not a hiring probability or a cross-method score.",
+        "retrieval_note": (
+            "Semantic similarity finds related wording; it does not prove skills or eligibility."
+            if retrieval != "keyword"
+            else "Keyword retrieval uses the stored listing text."
+        ),
+        "scope_note": "Exact retrieval scans the small stored fixture corpus and retains up to 50 candidates; a large live index needs database vector indexing.",
     }
 
 
