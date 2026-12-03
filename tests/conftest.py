@@ -36,7 +36,7 @@ def migrated_database():
 
     command.upgrade(Config(str(ROOT / "alembic.ini")), "head")
     with engine.begin() as connection:
-        connection.execute(text("TRUNCATE jobs"))
+        connection.execute(text("TRUNCATE saved_jobs, user_profiles, demo_users, jobs"))
     assert not import_file(ROOT / "data/synthetic_jobs.json")["errors"]
     yield
     engine.dispose()

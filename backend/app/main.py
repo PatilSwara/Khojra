@@ -10,11 +10,11 @@ from backend.app.models import Job
 @asynccontextmanager
 async def lifespan(app):
     if os.getenv("KHOJRA_ALLOW_LIVE_IMPORT", "false").lower() != "false":
-        raise RuntimeError("Live imports are not implemented or allowed in Stage 2")
+        raise RuntimeError("Live imports are not implemented or allowed in Stage 3")
     yield
 
 
-app = FastAPI(title="Khojra local search", lifespan=lifespan)
+app = FastAPI(title="Khojra local search and matching", lifespan=lifespan)
 FIELDS = [
     c
     for c in Job.__table__.columns
@@ -115,3 +115,8 @@ def detail(job_id: str):
     if row is None:
         raise HTTPException(404, "Job not found")
     return dict(row)
+
+
+from backend.app.matching_routes import router as matching_router
+
+app.include_router(matching_router, prefix="/api")

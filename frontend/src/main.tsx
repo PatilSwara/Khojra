@@ -1,144 +1,225 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { request } from "./api";
+import { JobCard, JobDialog, type SelectedJob } from "./JobViews";
+import { ProfileEditor } from "./ProfileEditor";
+import {
+  type BaselineFilters,
+  type Job,
+  type Match,
+  type PageResponse,
+  type Profile,
+  emptyFilters,
+  formatLabel,
+} from "./types";
 import "./style.css";
-type Job = {
-  id: string;
-  title: string;
-  company: string;
-  description: string;
-  skills: string[];
-  location: string;
-  work_mode: string;
-  duration_months: number | null;
-  stipend_monthly_inr: number | null;
-  graduation_years: number[] | null;
-  eligible_countries: string[] | null;
-  imported_at: string;
-};
-type Profile = {
-  skills: string;
-  graduation: string;
-  roles: string;
-  locations: string;
-};
-type Filters = {
-  location: string;
-  role: string;
-  work_mode: string;
-  max_duration: string;
-  min_stipend: string;
-  include_unknown: boolean;
-};
-const emptyFilters: Filters = {
-  location: "",
-  role: "",
-  work_mode: "",
-  max_duration: "",
-  min_stipend: "",
-  include_unknown: true,
-};
-const emptyProfile: Profile = {
-  skills: "",
-  graduation: "2028",
-  roles: "",
-  locations: "",
-};
-const money = (v: number | null) =>
-  v === null ? "Stipend not stated" : `₹${v.toLocaleString("en-IN")} / month`;
-const label = (v: string) =>
-  (({ onsite: "On-site", ai: "AI", qa: "QA" }) as Record<string, string>)[v] ||
-  v.charAt(0).toUpperCase() + v.slice(1);
+
+type View = "discover" | "saved" | "profile";
+type Mode = "matches" | "keywords";
+type Facets = { locations: string[]; roles: string[] };
+
 function App() {
-  const [view, setView] = useState<"search" | "profile">("search");
+  const [view, setView] = useState<View>("discover");
+  const [mode, setMode] = useState<Mode>("matches");
   const [query, setQuery] = useState("");
   const [submitted, setSubmitted] = useState("");
-  const [filters, setFilters] = useState<Filters>(emptyFilters);
+  const [filters, setFilters] = useState<BaselineFilters>(emptyFilters);
+  const [strict, setStrict] = useState(false);
   const [page, setPage] = useState(1);
-  const [jobs, setJobs] = useState<Job[]>([]);
+  const [ready, setReady] = useState(false);
+  const [startupError, setStartupError] = useState("");
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [facets, setFacets] = useState<Facets>({ locations: [], roles: [] });
+  const [baselineJobs, setBaselineJobs] = useState<Job[]>([]);
+  const [matchRows, setMatchRows] = useState<Match[]>([]);
+  const [savedJobs, setSavedJobs] = useState<Job[]>([]);
+  const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
   const [total, setTotal] = useState(0);
-  const [busy, setBusy] = useState(true);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [locations, setLocations] = useState<string[]>([]);
-  const [roles, setRoles] = useState<string[]>([]);
-  const [selected, setSelected] = useState<Job | null>(null);
-  const dialog = useRef<HTMLDialogElement>(null);
-  const [profile, setProfile] = useState<Profile>(() => {
-    try {
-      return {
-        ...emptyProfile,
-        ...JSON.parse(localStorage.getItem("khojra-profile-draft") || "{}"),
-      };
-    } catch {
-      return emptyProfile;
+  const [savedError, setSavedError] = useState("");
+  const [actionError, setActionError] = useState("");
+  const [selected, setSelected] = useState<SelectedJob | null>(null);
+  const [savingId, setSavingId] = useState<string | null>(null);
+  const [refresh, setRefresh] = useState(0);
+  const [savedRefresh, setSavedRefresh] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    async function bootstrap() {
+      try {
+        await request<{ mode: string }>("/api/session", { method: "POST" });
+        const [nextProfile, saves, nextFacets] = await Promise.all([
+          request<Profile>("/api/profile"),
+          request<{ items: Job[] }>("/api/saved-jobs"),
+          request<Facets>("/api/facets"),
+        ]);
+        if (!active) return;
+        setProfile(nextProfile);
+        setSavedJobs(saves.items);
+        setSavedIds(new Set(saves.items.map((job) => job.id)));
+        setFacets(nextFacets);
+        setReady(true);
+      } catch (failure) {
+        if (active)
+          setStartupError(
+            failure instanceof Error
+              ? failure.message
+              : "Could not start the local demo.",
+          );
+      }
     }
-  });
-  const [notice, setNotice] = useState("");
-  const [retry, setRetry] = useState(0);
+    bootstrap();
+    return () => {
+      active = false;
+    };
+  }, [refresh]);
+
   useEffect(() => {
-    fetch("/api/facets")
-      .then((r) => {
-        if (!r.ok) throw Error();
-        return r.json();
-      })
-      .then((d) => {
-        setLocations(d.locations);
-        setRoles(d.roles);
-      })
-      .catch(() => {});
-  }, [retry]);
-  useEffect(() => {
-    const c = new AbortController();
+    if (!ready || view !== "discover") return;
+    const controller = new AbortController();
     setBusy(true);
     setError("");
     const params = new URLSearchParams({
       q: submitted,
       page: String(page),
       page_size: "6",
-      include_unknown: String(filters.include_unknown),
     });
-    Object.entries(filters).forEach(([key, value]) => {
-      if (typeof value === "string" && value) params.set(key, value);
-    });
-    fetch("/api/search?" + params, { signal: c.signal })
-      .then(async (r) => {
-        if (!r.ok)
-          throw Error("Check that the local backend and database are running.");
-        return r.json();
+    let endpoint = "/api/matches";
+    if (mode === "matches") {
+      params.set("strict", String(strict));
+    } else {
+      endpoint = "/api/search";
+      params.set("include_unknown", String(filters.include_unknown));
+      for (const [key, value] of Object.entries(filters)) {
+        if (typeof value === "string" && value) params.set(key, value);
+      }
+    }
+    request<PageResponse<Job | Match>>(`${endpoint}?${params}`, {
+      signal: controller.signal,
+    })
+      .then((data) => {
+        if (controller.signal.aborted) return;
+        if (mode === "matches") {
+          setMatchRows(data.items as Match[]);
+          setBaselineJobs([]);
+        } else {
+          setBaselineJobs(data.items as Job[]);
+          setMatchRows([]);
+        }
+        setTotal(data.total);
       })
-      .then((d) => {
-        setJobs(d.items);
-        setTotal(d.total);
-      })
-      .catch((e) => {
-        if (e.name !== "AbortError") setError(e.message);
+      .catch((failure) => {
+        if (controller.signal.aborted) return;
+        setError(
+          failure instanceof Error ? failure.message : "Search is unavailable.",
+        );
       })
       .finally(() => {
-        if (!c.signal.aborted) setBusy(false);
+        if (!controller.signal.aborted) setBusy(false);
       });
-    return () => c.abort();
-  }, [submitted, filters, page, retry]);
+    return () => controller.abort();
+  }, [ready, view, mode, submitted, filters, strict, page, refresh]);
+
   useEffect(() => {
-    if (selected) dialog.current?.showModal();
-  }, [selected]);
-  function change<K extends keyof Filters>(key: K, value: Filters[K]) {
-    setFilters((f) => ({ ...f, [key]: value }));
+    if (!ready || view !== "saved") return;
+    let active = true;
+    setSavedError("");
+    request<{ items: Job[] }>("/api/saved-jobs")
+      .then((data) => {
+        if (!active) return;
+        setSavedJobs(data.items);
+        setSavedIds(new Set(data.items.map((job) => job.id)));
+      })
+      .catch((failure) => {
+        if (active)
+          setSavedError(
+            failure instanceof Error
+              ? failure.message
+              : "Could not load saved jobs.",
+          );
+      });
+    return () => {
+      active = false;
+    };
+  }, [ready, view, savedRefresh]);
+
+  function changeFilter<K extends keyof BaselineFilters>(
+    key: K,
+    value: BaselineFilters[K],
+  ) {
+    setFilters((current) => ({ ...current, [key]: value }));
+    setPage(1);
+  }
+  function selectMode(next: Mode) {
+    setMode(next);
     setPage(1);
   }
   function clear() {
-    setFilters(emptyFilters);
     setQuery("");
     setSubmitted("");
+    setFilters(emptyFilters);
+    setStrict(false);
     setPage(1);
   }
+  async function saveProfile(next: Profile) {
+    const updated = await request<Profile>("/api/profile", {
+      method: "PUT",
+      body: JSON.stringify(next),
+    });
+    setProfile(updated);
+    setPage(1);
+    setRefresh((value) => value + 1);
+  }
+  async function toggleSaved(jobId: string) {
+    if (savingId) return;
+    const wasSaved = savedIds.has(jobId);
+    setSavingId(jobId);
+    try {
+      await request(`/api/saved-jobs/${encodeURIComponent(jobId)}`, {
+        method: wasSaved ? "DELETE" : "PUT",
+      });
+      setSavedIds((current) => {
+        const next = new Set(current);
+        if (wasSaved) next.delete(jobId);
+        else next.add(jobId);
+        return next;
+      });
+      setSavedRefresh((value) => value + 1);
+      setActionError("");
+    } catch (failure) {
+      setActionError(
+        failure instanceof Error
+          ? failure.message
+          : "Could not update saved jobs.",
+      );
+    } finally {
+      setSavingId(null);
+    }
+  }
+  const hasPreferences = Boolean(
+    profile &&
+    (profile.skills.length ||
+      profile.preferred_roles.length ||
+      profile.preferred_locations.length ||
+      profile.preferred_work_modes.length ||
+      profile.max_duration_months !== null ||
+      profile.min_stipend_monthly_inr !== null),
+  );
+  const rows =
+    mode === "matches"
+      ? matchRows.map((match) => ({ job: match.job, match }))
+      : baselineJobs.map((job) => ({ job, match: undefined }));
+
   return (
     <>
       <header>
         <a
           className="brand"
           href="#"
-          onClick={(e) => {
-            e.preventDefault();
-            setView("search");
+          onClick={(event) => {
+            event.preventDefault();
+            setView("discover");
           }}
         >
           <span className="brandmark">k</span>khojra
@@ -146,10 +227,16 @@ function App() {
         </a>
         <nav aria-label="Main navigation">
           <button
-            className={view === "search" ? "active" : ""}
-            onClick={() => setView("search")}
+            className={view === "discover" ? "active" : ""}
+            onClick={() => setView("discover")}
           >
             Discover
+          </button>
+          <button
+            className={view === "saved" ? "active" : ""}
+            onClick={() => setView("saved")}
+          >
+            Saved
           </button>
           <button
             className={view === "profile" ? "active" : ""}
@@ -167,11 +254,73 @@ function App() {
         <div className="demo">
           <strong>Synthetic data only</strong>
           <span>
-            Fictional opportunities for testing. No applications or external API
-            calls.
+            Fictional opportunities for testing. No real applications or jobs
+            API calls. Profile and saved jobs use an anonymous local demo
+            session.
           </span>
         </div>
-        {view === "search" ? (
+        {actionError && (
+          <div className="error-banner action-error" role="alert">
+            <span>Couldn’t update saved jobs: {actionError}</span>
+            <button onClick={() => setActionError("")}>Dismiss</button>
+          </div>
+        )}
+        {startupError ? (
+          <section className="empty startup" role="alert">
+            <h2>Couldn’t start the local demo</h2>
+            <p>{startupError}</p>
+            <p>Check that the backend and local database are running.</p>
+            <button onClick={() => window.location.reload()}>Try again</button>
+          </section>
+        ) : !ready || !profile ? (
+          <section className="empty startup" role="status">
+            Loading local demo…
+          </section>
+        ) : view === "profile" ? (
+          <ProfileEditor
+            profile={profile}
+            onSave={saveProfile}
+            onDiscover={() => {
+              setMode("matches");
+              setView("discover");
+            }}
+          />
+        ) : view === "saved" ? (
+          <section className="saved-page">
+            <p className="eyebrow">KEEP TRACK OF WHAT MATTERS</p>
+            <h1>
+              Saved opportunities<span>.</span>
+            </h1>
+            <p>These fictional jobs are saved to your local demo session.</p>
+            {savedError && (
+              <p role="alert" className="error-banner">
+                {savedError}
+              </p>
+            )}
+            {savedJobs.length ? (
+              <div className="cards saved-list">
+                {savedJobs.map((job) => (
+                  <JobCard
+                    key={job.id}
+                    job={job}
+                    saved={savedIds.has(job.id)}
+                    saving={savingId === job.id}
+                    onOpen={() => setSelected({ job })}
+                    onSave={() => toggleSaved(job.id)}
+                  />
+                ))}
+              </div>
+            ) : (
+              <div className="empty">
+                <h2>No saved jobs yet</h2>
+                <p>Save an opportunity from search to find it here again.</p>
+                <button onClick={() => setView("discover")}>
+                  Explore internships
+                </button>
+              </div>
+            )}
+          </section>
+        ) : (
           <>
             <section className="intro">
               <p className="eyebrow">YOUR NEXT CHAPTER STARTS WITH A SEARCH</p>
@@ -183,10 +332,26 @@ function App() {
                 more clarity.
               </p>
             </section>
+            <div className="mode-switch" role="group" aria-label="Search mode">
+              <button
+                className={mode === "matches" ? "active" : ""}
+                aria-pressed={mode === "matches"}
+                onClick={() => selectMode("matches")}
+              >
+                Matches for you
+              </button>
+              <button
+                className={mode === "keywords" ? "active" : ""}
+                aria-pressed={mode === "keywords"}
+                onClick={() => selectMode("keywords")}
+              >
+                Keyword baseline
+              </button>
+            </div>
             <form
               className="searchbar"
-              onSubmit={(e) => {
-                e.preventDefault();
+              onSubmit={(event) => {
+                event.preventDefault();
                 setSubmitted(query);
                 setPage(1);
               }}
@@ -198,129 +363,214 @@ function App() {
               <input
                 id="search"
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                onChange={(event) => setQuery(event.target.value)}
                 maxLength={200}
                 placeholder="Try Python, backend or data engineering"
               />
               <button className="primary">Search internships ↗</button>
             </form>
             <div className="workspace">
-              <aside>
-                <div className="filter-heading">
-                  <h2>Refine your search</h2>
-                  <button className="link" onClick={clear}>
-                    Reset
-                  </button>
-                </div>
-                <label>
-                  Location
-                  <select
-                    value={filters.location}
-                    onChange={(e) => change("location", e.target.value)}
-                  >
-                    <option value="">All locations</option>
-                    {locations.map((x) => (
-                      <option key={x}>{x}</option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Role
-                  <select
-                    value={filters.role}
-                    onChange={(e) => change("role", e.target.value)}
-                  >
-                    <option value="">All roles</option>
-                    {roles.map((x) => (
-                      <option key={x} value={x}>
-                        {label(x)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Work mode
-                  <select
-                    value={filters.work_mode}
-                    onChange={(e) => change("work_mode", e.target.value)}
-                  >
-                    <option value="">Any work mode</option>
-                    <option value="onsite">On-site</option>
-                    <option value="hybrid">Hybrid</option>
-                    <option value="remote">Remote</option>
-                  </select>
-                </label>
-                <label>
-                  Maximum duration
-                  <select
-                    value={filters.max_duration}
-                    onChange={(e) => change("max_duration", e.target.value)}
-                  >
-                    <option value="">Any duration</option>
-                    <option value="2">2 months</option>
-                    <option value="3">3 months</option>
-                    <option value="6">6 months</option>
-                  </select>
-                </label>
-                <label>
-                  Minimum monthly stipend
-                  <select
-                    value={filters.min_stipend}
-                    onChange={(e) => change("min_stipend", e.target.value)}
-                  >
-                    <option value="">Any stipend</option>
-                    <option value="10000">₹10,000</option>
-                    <option value="15000">₹15,000</option>
-                    <option value="20000">₹20,000</option>
-                  </select>
-                </label>
-                <label className="check">
-                  <input
-                    type="checkbox"
-                    checked={filters.include_unknown}
-                    onChange={(e) =>
-                      change("include_unknown", e.target.checked)
-                    }
-                  />
-                  Include missing pay or duration
-                </label>
-                <p className="help">
-                  Applies when those filters are selected. Missing information
-                  is never a confirmed match.
-                </p>
-                <div className="note">
-                  <strong>Keyword search, explained</strong>
-                  <p>
-                    Results use the words in each listing. Personalised matching
-                    and semantic search come in later stages.
+              {mode === "keywords" ? (
+                <aside>
+                  <div className="filter-heading">
+                    <h2>Refine your search</h2>
+                    <button className="link" onClick={clear}>
+                      Reset
+                    </button>
+                  </div>
+                  <label>
+                    Location
+                    <select
+                      value={filters.location}
+                      onChange={(event) =>
+                        changeFilter("location", event.target.value)
+                      }
+                    >
+                      <option value="">All locations</option>
+                      {facets.locations.map((location) => (
+                        <option key={location}>{location}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Role
+                    <select
+                      value={filters.role}
+                      onChange={(event) =>
+                        changeFilter("role", event.target.value)
+                      }
+                    >
+                      <option value="">All roles</option>
+                      {facets.roles.map((role) => (
+                        <option key={role} value={role}>
+                          {formatLabel(role)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Work mode
+                    <select
+                      value={filters.work_mode}
+                      onChange={(event) =>
+                        changeFilter("work_mode", event.target.value)
+                      }
+                    >
+                      <option value="">Any work mode</option>
+                      <option value="onsite">On-site</option>
+                      <option value="hybrid">Hybrid</option>
+                      <option value="remote">Remote</option>
+                    </select>
+                  </label>
+                  <label>
+                    Maximum duration
+                    <select
+                      value={filters.max_duration}
+                      onChange={(event) =>
+                        changeFilter("max_duration", event.target.value)
+                      }
+                    >
+                      <option value="">Any duration</option>
+                      <option value="2">2 months</option>
+                      <option value="3">3 months</option>
+                      <option value="6">6 months</option>
+                    </select>
+                  </label>
+                  <label>
+                    Minimum monthly stipend
+                    <select
+                      value={filters.min_stipend}
+                      onChange={(event) =>
+                        changeFilter("min_stipend", event.target.value)
+                      }
+                    >
+                      <option value="">Any stipend</option>
+                      <option value="10000">₹10,000</option>
+                      <option value="15000">₹15,000</option>
+                      <option value="20000">₹20,000</option>
+                    </select>
+                  </label>
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={filters.include_unknown}
+                      onChange={(event) =>
+                        changeFilter("include_unknown", event.target.checked)
+                      }
+                    />
+                    Include missing pay or duration
+                  </label>
+                  <p className="help">
+                    Missing information is never a confirmed match.
                   </p>
-                </div>
-              </aside>
+                  <div className="note">
+                    <strong>Keyword baseline</strong>
+                    <p>
+                      Results use listing words and explicit filters. This view
+                      does not use your saved profile.
+                    </p>
+                  </div>
+                </aside>
+              ) : (
+                <aside>
+                  <div className="filter-heading">
+                    <h2>Your match settings</h2>
+                  </div>
+                  {hasPreferences ? (
+                    <>
+                      <p className="profile-summary">
+                        {profile.skills.length
+                          ? profile.skills.join(", ")
+                          : "No skills added yet"}
+                      </p>
+                      <dl className="match-summary">
+                        <div>
+                          <dt>Roles</dt>
+                          <dd>{profile.preferred_roles.join(", ") || "Any"}</dd>
+                        </div>
+                        <div>
+                          <dt>Locations</dt>
+                          <dd>
+                            {profile.preferred_locations.join(", ") || "Any"}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt>Work mode</dt>
+                          <dd>
+                            {profile.preferred_work_modes
+                              .map(formatLabel)
+                              .join(", ") || "Any"}
+                          </dd>
+                        </div>
+                      </dl>
+                    </>
+                  ) : (
+                    <p className="help">
+                      Add skills and preferences to make ranking personal.
+                    </p>
+                  )}
+                  <button
+                    className="secondary-wide"
+                    onClick={() => setView("profile")}
+                  >
+                    Edit profile ↗
+                  </button>
+                  <label className="check strict-toggle">
+                    <input
+                      type="checkbox"
+                      checked={strict}
+                      onChange={(event) => {
+                        setStrict(event.target.checked);
+                        setPage(1);
+                      }}
+                    />
+                    Only confirmed eligibility
+                  </label>
+                  <p className="help">
+                    Hide listings with any unknown eligibility, including
+                    country, graduation and listing status.
+                  </p>
+                  <div className="note">
+                    <strong>How ranking works</strong>
+                    <p>
+                      Keyword relevance and your saved preferences order jobs
+                      without confirmed conflicts. The points are relative,
+                      never hiring odds.
+                    </p>
+                  </div>
+                </aside>
+              )}
               <section className="results" aria-label="Search results">
                 <div className="result-heading">
                   <div>
                     <h2>
                       {submitted
                         ? `Results for “${submitted}”`
-                        : "Explore opportunities"}
+                        : mode === "matches"
+                          ? "Your matches"
+                          : "Explore opportunities"}
                     </h2>
                     <p aria-live="polite">
                       {busy
                         ? "Searching locally…"
                         : error
                           ? "Unable to load results"
-                          : `${total} fictional internships · keyword baseline`}
+                          : `${total} fictional ${mode === "matches" ? "matches" : "internships"} · ${mode === "matches" ? "profile-based ranking" : "keyword baseline"}`}
                     </p>
                   </div>
                   <span className="pill">
-                    {submitted ? "Keyword relevance" : "Title A–Z"}
+                    {mode === "matches"
+                      ? "Relative ranking"
+                      : submitted
+                        ? "Keyword relevance"
+                        : "Title A–Z"}
                   </span>
                 </div>
                 {error ? (
                   <div className="empty" role="alert">
-                    <h3>Couldn’t reach local search</h3>
+                    <h3>Couldn’t load results</h3>
                     <p>{error}</p>
-                    <button onClick={() => setRetry((x) => x + 1)}>
+                    <button onClick={() => setRefresh((value) => value + 1)}>
                       Try again
                     </button>
                   </div>
@@ -328,64 +578,35 @@ function App() {
                   <div className="empty" role="status">
                     Loading opportunities…
                   </div>
-                ) : jobs.length === 0 ? (
+                ) : !rows.length ? (
                   <div className="empty">
                     <span className="empty-icon">⌕</span>
-                    <h3>No opportunities with these filters</h3>
+                    <h3>No opportunities with these settings</h3>
                     <p>
-                      Try a broader search or adjust your filters. We haven’t
+                      Try a broader search or change your settings. We haven’t
                       changed them for you.
                     </p>
-                    <button onClick={clear}>Clear search and filters</button>
+                    {mode === "matches" ? (
+                      <button onClick={() => setView("profile")}>
+                        Edit profile
+                      </button>
+                    ) : (
+                      <button onClick={clear}>Clear search and filters</button>
+                    )}
                   </div>
                 ) : (
                   <div className="cards">
-                    {jobs.map((job) => (
-                      <article className="card" key={job.id}>
-                        <div className="card-top">
-                          <div className="company-icon" aria-hidden="true">
-                            {job.company
-                              .split(" ")
-                              .map((x) => x[0])
-                              .slice(0, 2)
-                              .join("")}
-                          </div>
-                          <div>
-                            <p className="company">{job.company}</p>
-                            <h3>
-                              <button
-                                className="job-title"
-                                onClick={() => setSelected(job)}
-                              >
-                                {job.title}
-                              </button>
-                            </h3>
-                          </div>
-                          <span className="fixture-badge">Demo</span>
-                        </div>
-                        <p className="meta">
-                          {job.location} <span>·</span> {label(job.work_mode)}{" "}
-                          <span>·</span>{" "}
-                          {job.duration_months
-                            ? `${job.duration_months} months`
-                            : "Duration not stated"}
-                        </p>
-                        <p className="description">{job.description}</p>
-                        <div className="tags">
-                          {job.skills.map((skill) => (
-                            <span key={skill}>{skill}</span>
-                          ))}
-                        </div>
-                        <div className="card-bottom">
-                          <strong>{money(job.stipend_monthly_inr)}</strong>
-                          <button
-                            className="link"
-                            onClick={() => setSelected(job)}
-                          >
-                            View details ↗
-                          </button>
-                        </div>
-                      </article>
+                    {rows.map(({ job, match }, index) => (
+                      <JobCard
+                        key={job.id}
+                        job={job}
+                        match={match}
+                        rank={match ? (page - 1) * 6 + index + 1 : undefined}
+                        saved={savedIds.has(job.id)}
+                        saving={savingId === job.id}
+                        onOpen={() => setSelected({ job, match })}
+                        onSave={() => toggleSaved(job.id)}
+                      />
                     ))}
                   </div>
                 )}
@@ -393,7 +614,7 @@ function App() {
                   <div className="pagination">
                     <button
                       disabled={page === 1}
-                      onClick={() => setPage((p) => p - 1)}
+                      onClick={() => setPage((value) => value - 1)}
                     >
                       ← Previous
                     </button>
@@ -402,7 +623,7 @@ function App() {
                     </span>
                     <button
                       disabled={page * 6 >= total}
-                      onClick={() => setPage((p) => p + 1)}
+                      onClick={() => setPage((value) => value + 1)}
                     >
                       Next →
                     </button>
@@ -411,153 +632,25 @@ function App() {
               </section>
             </div>
           </>
-        ) : (
-          <section className="profile">
-            <p className="eyebrow">YOUR STARTING POINT</p>
-            <h1>
-              A little about you<span>.</span>
-            </h1>
-            <p>
-              This local draft stays in your browser. It does not affect ranking
-              yet; profile-based matching is Stage 3.
-            </p>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                try {
-                  localStorage.setItem(
-                    "khojra-profile-draft",
-                    JSON.stringify(profile),
-                  );
-                  setNotice("Draft saved in this browser.");
-                } catch {
-                  setNotice("Browser storage is unavailable. Draft not saved.");
-                }
-              }}
-            >
-              <label>
-                Skills
-                <input
-                  value={profile.skills}
-                  onChange={(e) =>
-                    setProfile({ ...profile, skills: e.target.value })
-                  }
-                  placeholder="Python, SQL, FastAPI"
-                  maxLength={300}
-                />
-              </label>
-              <label>
-                Graduation year
-                <input
-                  type="number"
-                  min={2020}
-                  max={2040}
-                  value={profile.graduation}
-                  onChange={(e) =>
-                    setProfile({ ...profile, graduation: e.target.value })
-                  }
-                />
-              </label>
-              <label>
-                Preferred roles
-                <input
-                  value={profile.roles}
-                  onChange={(e) =>
-                    setProfile({ ...profile, roles: e.target.value })
-                  }
-                  placeholder="Backend, data engineering"
-                  maxLength={200}
-                />
-              </label>
-              <label>
-                Preferred locations
-                <input
-                  value={profile.locations}
-                  onChange={(e) =>
-                    setProfile({ ...profile, locations: e.target.value })
-                  }
-                  placeholder="Bengaluru, Pune"
-                  maxLength={200}
-                />
-              </label>
-              <div className="profile-actions">
-                <button className="primary">Save local draft</button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    localStorage.removeItem("khojra-profile-draft");
-                    setProfile(emptyProfile);
-                    setNotice("Draft cleared.");
-                  }}
-                >
-                  Clear draft
-                </button>
-              </div>
-              <p role="status">{notice}</p>
-            </form>
-          </section>
         )}
         <footer>
           <span>khojra · Built for the beginning.</span>
-          <span>Stage 2 / Offline keyword search</span>
+          <span>Stage 3 / Offline matching</span>
         </footer>
       </main>
-      <dialog
-        ref={dialog}
-        onCancel={() => setSelected(null)}
+      <JobDialog
+        selected={selected}
+        saved={selected ? savedIds.has(selected.job.id) : false}
+        saving={selected ? savingId === selected.job.id : false}
         onClose={() => setSelected(null)}
-      >
-        {selected && (
-          <>
-            <div className="dialog-top">
-              <span className="pill">Fictional listing</span>
-              <button
-                aria-label="Close job details"
-                onClick={() => dialog.current?.close()}
-              >
-                ✕
-              </button>
-            </div>
-            <p className="company">{selected.company}</p>
-            <h2>{selected.title}</h2>
-            <p className="meta">
-              {selected.location} · {label(selected.work_mode)}
-            </p>
-            <p>{selected.description}</p>
-            <div className="tags">
-              {selected.skills.map((x) => (
-                <span key={x}>{x}</span>
-              ))}
-            </div>
-            <dl>
-              <dt>Monthly stipend</dt>
-              <dd>{money(selected.stipend_monthly_inr)}</dd>
-              <dt>Duration</dt>
-              <dd>
-                {selected.duration_months
-                  ? `${selected.duration_months} months`
-                  : "Not stated"}
-              </dd>
-              <dt>Country eligibility</dt>
-              <dd>{selected.eligible_countries?.join(", ") || "Not stated"}</dd>
-              <dt>Graduation years</dt>
-              <dd>{selected.graduation_years?.join(", ") || "Not stated"}</dd>
-            </dl>
-            <div className="note">
-              Synthetic fixture, not a real opening. Country and graduation
-              details are shown for inspection; automatic eligibility matching
-              is Stage 3.
-            </div>
-            <p className="help">
-              Source: local synthetic fixtures. Imported{" "}
-              {new Date(selected.imported_at).toLocaleDateString("en-IN")}.
-            </p>
-          </>
-        )}
-      </dialog>
+        onSave={() => {
+          if (selected) toggleSaved(selected.job.id);
+        }}
+      />
     </>
   );
 }
+
 createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <App />

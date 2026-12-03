@@ -1,52 +1,363 @@
-import { test, expect } from "@playwright/test";
-test.beforeEach(async ({ page }) => {
+import { test, expect, type Page } from "@playwright/test";
+import type { Job, Match, Profile } from "../src/types";
+
+const baseJob: Job = {
+  id: "fixture-001",
+  title: "Backend Engineering Intern",
+  company: "Paperkite Labs",
+  description: "Build Python APIs and write SQL queries for a fictional app.",
+  skills: ["Python", "SQL"],
+  location: "Bengaluru",
+  work_mode: "hybrid",
+  role: "backend",
+  duration_months: 3,
+  stipend_monthly_inr: 15000,
+  graduation_years: [2028],
+  eligible_countries: ["IN"],
+  status: "active",
+  synthetic: true,
+  url: "https://example.invalid/jobs/1",
+  imported_at: "2026-12-01T00:00:00Z",
+};
+const staleJob: Job = {
+  ...baseJob,
+  id: "fixture-002",
+  title: "Data Analytics Intern",
+  company: "Pebble Studio",
+  skills: ["SQL"],
+  location: "Pune",
+  role: "data",
+  duration_months: null,
+  stipend_monthly_inr: null,
+  graduation_years: null,
+  eligible_countries: null,
+  status: "stale",
+};
+const closedJob: Job = {
+  ...baseJob,
+  id: "fixture-003",
+  title: "Closed Software Intern",
+  company: "Cedar Works",
+  status: "closed",
+};
+const matches: Match[] = [
+  {
+    job: baseJob,
+    eligibility: {
+      status: "compatible",
+      checks: [
+        {
+          field: "country",
+          status: "compatible",
+          reason: "India is eligible.",
+        },
+        {
+          field: "graduation_year",
+          status: "compatible",
+          reason: "2028 is accepted.",
+        },
+      ],
+    },
+    ranking: {
+      score: 12.3,
+      components: {
+        keyword: 3,
+        skills: 4,
+        role: 2,
+        location: 1,
+        work_mode: 1,
+        duration: 0.8,
+        stipend: 0.5,
+      },
+    },
+    reasons: [
+      {
+        kind: "match",
+        text: "Python and SQL match your skills.",
+        evidence_field: "skills",
+      },
+    ],
+    saved: false,
+  },
+  {
+    job: staleJob,
+    eligibility: {
+      status: "unknown",
+      checks: [
+        {
+          field: "country",
+          status: "unknown",
+          reason: "Country eligibility is not stated.",
+        },
+      ],
+    },
+    ranking: { score: 4.2, components: { keyword: 1, skills: 2, role: 1.2 } },
+    reasons: [
+      {
+        kind: "unknown",
+        text: "Country eligibility needs checking.",
+        evidence_field: "eligible_countries",
+      },
+    ],
+    saved: false,
+  },
+];
+const emptyProfile: Profile = {
+  skills: [],
+  graduation_year: null,
+  country_code: "IN",
+  preferred_roles: [],
+  preferred_locations: [],
+  preferred_work_modes: [],
+  max_duration_months: null,
+  min_stipend_monthly_inr: null,
+  hard_constraints: {
+    duration: false,
+    stipend: false,
+    location: false,
+    work_mode: false,
+  },
+};
+
+async function localDemo(page: Page) {
+  let profile = structuredClone(emptyProfile);
+  const saved = new Set([closedJob.id]);
+  let failSave = false;
+  const externalRequests: string[] = [];
   await page.route("**/*", (route) => {
-    const u = new URL(route.request().url());
-    return ["127.0.0.1", "localhost"].includes(u.hostname)
-      ? route.continue()
-      : route.abort();
+    const url = new URL(route.request().url());
+    if (["127.0.0.1", "localhost"].includes(url.hostname))
+      return route.continue();
+    externalRequests.push(url.href);
+    return route.abort();
+  });
+  await page.route("**/api/**", (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const path = url.pathname;
+    const method = request.method();
+    const reply = (body: unknown) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(body),
+      });
+    if (path === "/api/session" && method === "POST")
+      return reply({ mode: "anonymous-local-demo" });
+    if (path === "/api/profile" && method === "GET") return reply(profile);
+    if (path === "/api/profile" && method === "PUT") {
+      profile = request.postDataJSON() as Profile;
+      return reply(profile);
+    }
+    if (path === "/api/facets")
+      return reply({
+        locations: ["Bengaluru", "Pune"],
+        roles: ["backend", "data"],
+      });
+    if (path === "/api/saved-jobs" && method === "GET")
+      return reply({
+        items: [baseJob, staleJob, closedJob].filter((job) =>
+          saved.has(job.id),
+        ),
+      });
+    if (path.startsWith("/api/saved-jobs/")) {
+      if (failSave) {
+        failSave = false;
+        return route.fulfill({
+          status: 503,
+          contentType: "application/json",
+          body: JSON.stringify({ detail: "Local storage is unavailable." }),
+        });
+      }
+      const id = decodeURIComponent(path.split("/").at(-1) || "");
+      if (method === "PUT") saved.add(id);
+      if (method === "DELETE") saved.delete(id);
+      return reply({ job_id: id, saved: saved.has(id) });
+    }
+    if (path === "/api/matches") {
+      const rows =
+        url.searchParams.get("strict") === "true"
+          ? matches.slice(0, 1)
+          : matches;
+      const items = url.searchParams.get("q") === "no-results" ? [] : rows;
+      return reply({
+        items,
+        total: items.length,
+        page: 1,
+        page_size: 6,
+        mode: "matching",
+        synthetic: true,
+      });
+    }
+    if (path === "/api/search") {
+      const items =
+        url.searchParams.get("q") === "no-results" ? [] : [baseJob, staleJob];
+      return reply({
+        items,
+        total: items.length,
+        page: 1,
+        page_size: 6,
+        mode: "keyword",
+        synthetic: true,
+      });
+    }
+    return route.fulfill({ status: 404, body: "Not found" });
   });
   await page.goto("/");
-  await expect(page.getByText("12 fictional internships")).toBeVisible();
-});
-test("search, filters, details and empty state", async ({ page }) => {
-  await page.getByLabel("Search internships", { exact: true }).fill("Java");
-  await page.getByRole("button", { name: "Search internships" }).click();
+  await expect(page.getByText("2 fictional matches")).toBeVisible();
+  return {
+    externalRequests,
+    getProfile: () => profile,
+    failNextSave: () => {
+      failSave = true;
+    },
+  };
+}
+
+test("match details explain eligibility and relative ranking", async ({
+  page,
+}) => {
+  const demo = await localDemo(page);
   await expect(
-    page.getByRole("button", { name: "Java Development Intern", exact: true }),
+    page.getByRole("button", {
+      name: "Backend Engineering Intern",
+      exact: true,
+    }),
   ).toBeVisible();
-  await expect(page.locator("article")).toHaveCount(1);
-  await page.getByRole("button", { name: "View details" }).click();
-  await expect(page.getByRole("dialog")).toBeVisible();
-  await page.getByRole("button", { name: "Close job details" }).click();
+  await expect(page.getByText("Listing status unverified")).toBeVisible();
+  await page.screenshot({
+    path: "test-results/stage3-desktop.png",
+    fullPage: true,
+  });
   await page
-    .getByRole("combobox", { name: "Location", exact: true })
-    .selectOption("Pune");
+    .getByRole("button", { name: "Backend Engineering Intern", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByText("12.30 relative ranking points")).toBeVisible();
+  await expect(dialog.getByText("India is eligible.")).toBeVisible();
+  await dialog.getByText("Ranking components").click();
   await expect(
-    page.getByText("No opportunities with these filters"),
+    dialog.locator("details").getByText("Duration", { exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Clear search and filters" }).click();
-  await expect(page.getByText("12 fictional internships")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByLabel("Only confirmed eligibility").check();
+  await expect(page.getByText("1 fictional matches")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Data Analytics Intern" }),
+  ).toHaveCount(0);
+  expect(demo.externalRequests).toEqual([]);
 });
-test("profile draft persists without affecting search", async ({ page }) => {
+
+test("profile saves supported roles and clears empty hard requirements", async ({
+  page,
+}) => {
+  const demo = await localDemo(page);
   await page.getByRole("button", { name: "Your profile" }).click();
+  await expect(page.getByLabel("Locations must match")).toBeDisabled();
+  await expect(page.getByLabel("Work mode must match")).toBeDisabled();
+  await expect(page.getByLabel("Duration must match")).toBeDisabled();
+  await expect(page.getByLabel("Stipend must match")).toBeDisabled();
+  await page.getByLabel("Backend", { exact: true }).check();
+  await page.getByLabel("AI", { exact: true }).check();
   await page.getByLabel("Skills", { exact: true }).fill("Python, SQL");
-  await page.getByRole("button", { name: "Save local draft" }).click();
-  await expect(page.getByRole("status")).toContainText("Draft saved");
+  await page.getByLabel("Preferred locations").fill("Bengaluru");
+  await page.getByLabel("Locations must match").check();
+  await page.getByLabel("Preferred locations").clear();
+  await expect(page.getByLabel("Locations must match")).not.toBeChecked();
+  await expect(page.getByLabel("Locations must match")).toBeDisabled();
+  await page.getByLabel("Hybrid", { exact: true }).check();
+  await page.getByLabel("Work mode must match").check();
+  await page.getByLabel("Maximum duration (months)").fill("3");
+  await page.getByLabel("Duration must match").check();
+  await page.getByLabel("Maximum duration (months)").clear();
+  await expect(page.getByLabel("Duration must match")).toBeDisabled();
+  await page.getByRole("button", { name: "Save profile" }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Profile saved" }),
+  ).toBeVisible();
+  expect(demo.getProfile().preferred_roles).toEqual(["backend", "ai"]);
+  expect(demo.getProfile().hard_constraints.location).toBe(false);
+  expect(demo.getProfile().hard_constraints.duration).toBe(false);
+  expect(demo.getProfile().hard_constraints.work_mode).toBe(true);
   await page.reload();
   await page.getByRole("button", { name: "Your profile" }).click();
-  await expect(page.getByLabel("Skills", { exact: true })).toHaveValue(
-    "Python, SQL",
-  );
+  await expect(page.getByLabel("Backend", { exact: true })).toBeChecked();
+  await expect(page.getByLabel("Work mode must match")).toBeChecked();
+  expect(demo.externalRequests).toEqual([]);
 });
-test("mobile has no horizontal overflow", async ({ page }) => {
+
+test("keyword baseline stays separate and saved closed jobs keep status", async ({
+  page,
+}) => {
+  const demo = await localDemo(page);
+  await page.getByRole("button", { name: "Keyword baseline" }).click();
+  await expect(
+    page.getByText(/Results use listing words and explicit filters/),
+  ).toBeVisible();
+  await expect(page.getByText("Match rank 1")).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Save Backend Engineering Intern" })
+    .click();
+  await page.getByRole("button", { name: "Saved", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Closed Software Intern", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText("Closed listing")).toBeVisible();
+  await expect(
+    page.getByRole("button", {
+      name: "Backend Engineering Intern",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Remove saved Backend Engineering Intern" })
+    .click();
+  await expect(
+    page.getByRole("button", {
+      name: "Backend Engineering Intern",
+      exact: true,
+    }),
+  ).toHaveCount(0);
+  expect(demo.externalRequests).toEqual([]);
+});
+
+test("mobile layout remains usable", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
+  const demo = await localDemo(page);
   await expect(
     page.getByRole("heading", { name: "Find your starting point." }),
   ).toBeVisible();
+  await page.screenshot({
+    path: "test-results/stage3-mobile.png",
+    fullPage: true,
+  });
+  await page.getByRole("button", { name: "Your profile" }).click();
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,
     ),
   ).toBe(true);
+  expect(demo.externalRequests).toEqual([]);
+});
+
+test("a failed save reports the error without hiding matches", async ({
+  page,
+}) => {
+  const demo = await localDemo(page);
+  demo.failNextSave();
+  await page
+    .getByRole("button", { name: "Save Backend Engineering Intern" })
+    .click();
+  await expect(page.getByRole("alert")).toContainText(
+    "Local storage is unavailable.",
+  );
+  await expect(
+    page.getByRole("button", {
+      name: "Backend Engineering Intern",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(page.getByText("2 fictional matches")).toBeVisible();
+  expect(demo.externalRequests).toEqual([]);
 });
