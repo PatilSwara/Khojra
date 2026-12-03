@@ -1,0 +1,13 @@
+{
+  "name": "khojra",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "db": "node scripts/database.mjs",
+    "dev": "node scripts/dev.mjs",
+    "build": "npm --prefix frontend run build"
+  },
+  "devDependencies": {
+    "embedded-postgres": "17.12.0-beta.19"
+  }
+}

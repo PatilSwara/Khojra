@@ -1,0 +1,331 @@
+[
+  {
+    "id": "fixture-001",
+    "synthetic": true,
+    "case": "compatible",
+    "title": "Backend Engineering Intern",
+    "company": "Paperkite Labs",
+    "skills": [
+      "Python",
+      "SQL"
+    ],
+    "location": "Bengaluru",
+    "eligible_countries": [
+      "IN"
+    ],
+    "duration_months": 3,
+    "stipend_monthly_inr": 15000,
+    "graduation_years": [
+      2028
+    ],
+    "status": "active",
+    "is_internship": true,
+    "url": "https://example.invalid/jobs/1",
+    "description": "Build Python APIs for a fictional reading app. Write SQL queries, validate requests with FastAPI and test error paths.",
+    "role": "backend",
+    "work_mode": "hybrid"
+  },
+  {
+    "id": "fixture-002",
+    "synthetic": true,
+    "case": "duration_conflict",
+    "title": "Platform Engineering Intern",
+    "company": "Moss Systems",
+    "skills": [
+      "Python"
+    ],
+    "location": "Bengaluru",
+    "eligible_countries": [
+      "IN"
+    ],
+    "duration_months": 6,
+    "stipend_monthly_inr": 15000,
+    "graduation_years": null,
+    "status": "active",
+    "is_internship": true,
+    "url": "https://example.invalid/jobs/2",
+    "description": "Maintain Python services and backend monitoring. This fictional internship requires six months.",
+    "role": "backend",
+    "work_mode": "onsite"
+  },
+  {
+    "id": "fixture-003",
+    "synthetic": true,
+    "case": "country_conflict",
+    "title": "Remote Software Intern",
+    "company": "Northstar Demo",
+    "skills": [
+      "Python"
+    ],
+    "location": "Remote",
+    "eligible_countries": [
+      "US"
+    ],
+    "duration_months": 3,
+    "stipend_monthly_inr": 15000,
+    "graduation_years": null,
+    "status": "active",
+    "is_internship": true,
+    "url": "https://example.invalid/jobs/3",
+    "description": "Build Python tools for a fictional US-only team. Applicants must be based in the United States.",
+    "role": "software",
+    "work_mode": "remote"
+  },
+  {
+    "id": "fixture-004",
+    "synthetic": true,
+    "case": "missing_fields",
+    "title": "Data Analytics Intern",
+    "company": "Pebble Studio",
+    "skills": [
+      "SQL"
+    ],
+    "location": "Pune",
+    "eligible_countries": null,
+    "duration_months": null,
+    "stipend_monthly_inr": null,
+    "graduation_years": null,
+    "status": "active",
+    "is_internship": true,
+    "url": "https://example.invalid/jobs/4",
+    "description": "Explore SQL datasets and build reports. Duration, stipend and graduation requirements are unspecified.",
+    "role": "data",
+    "work_mode": "hybrid"
+  },
+  {
+    "id": "fixture-005",
+    "synthetic": true,
+    "case": "graduation_conflict",
+    "title": "Software Engineering Intern",
+    "company": "Cedar Works",
+    "skills": [
+      "Python"
+    ],
+    "location": "Hyderabad",
+    "eligible_countries": [
+      "IN"
+    ],
+    "duration_months": 3,
+    "stipend_monthly_inr": 15000,
+    "graduation_years": [
+      2026
+    ],
+    "status": "active",
+    "is_internship": true,
+    "url": "https://example.invalid/jobs/5",
+    "description": "Develop Python utilities and test integrations. This role is restricted to the graduating class of 2026.",
+    "role": "software",
+    "work_mode": "onsite"
+  },
+  {
+    "id": "fixture-006",
+    "synthetic": true,
+    "case": "closed",
+    "title": "Backend Intern (closed)",
+    "company": "Archived Demo",
+    "skills": [
+      "Python"
+    ],
+    "location": "Bengaluru",
+    "eligible_countries": [
+      "IN"
+    ],
+    "duration_months": 3,
+    "stipend_monthly_inr": 15000,
+    "graduation_years": null,
+    "status": "closed",
+    "is_internship": true,
+    "url": "https://example.invalid/jobs/6",
+    "description": "A fictional closed Python internship for exclusion testing.",
+    "role": "backend",
+    "work_mode": "onsite"
+  },
+  {
+    "id": "fixture-007",
+    "synthetic": true,
+    "case": "java",
+    "title": "Java Development Intern",
+    "company": "Thread Studio",
+    "skills": [
+      "Java"
+    ],
+    "location": "Gurgaon",
+    "eligible_countries": [
+      "IN"
+    ],
+    "duration_months": 3,
+    "stipend_monthly_inr": 15000,
+    "graduation_years": null,
+    "status": "active",
+    "is_internship": true,
+    "url": "https://example.invalid/jobs/7",
+    "description": "Implement Java services, write unit tests and learn database design.",
+    "role": "backend",
+    "work_mode": "onsite"
+  },
+  {
+    "id": "fixture-008",
+    "synthetic": true,
+    "case": "javascript",
+    "title": "Frontend Engineering Intern",
+    "company": "Canvas Demo",
+    "skills": [
+      "JavaScript"
+    ],
+    "location": "Gurugram",
+    "eligible_countries": [
+      "IN"
+    ],
+    "duration_months": 3,
+    "stipend_monthly_inr": 15000,
+    "graduation_years": null,
+    "status": "active",
+    "is_internship": true,
+    "url": "https://example.invalid/jobs/8",
+    "description": "Build accessible JavaScript and React interfaces. Test keyboard navigation.",
+    "role": "frontend",
+    "work_mode": "hybrid"
+  },
+  {
+    "id": "fixture-009",
+    "synthetic": true,
+    "case": "training_ad",
+    "title": "Training Programme",
+    "company": "Training Fixture",
+    "skills": [],
+    "location": "Bengaluru",
+    "eligible_countries": null,
+    "duration_months": null,
+    "stipend_monthly_inr": 15000,
+    "graduation_years": null,
+    "status": "active",
+    "is_internship": false,
+    "url": "https://example.invalid/jobs/9",
+    "description": "A training advertisement, not an internship.",
+    "role": "software",
+    "work_mode": "remote"
+  },
+  {
+    "id": "fixture-010",
+    "synthetic": true,
+    "case": "additional",
+    "title": "Machine Learning Intern",
+    "company": "Fictional Studio 10",
+    "description": "Evaluate a small classification model and document failure cases using Python and NumPy.",
+    "skills": [
+      "Python",
+      "NumPy",
+      "SQL"
+    ],
+    "location": "Bengaluru",
+    "work_mode": "hybrid",
+    "role": "ai",
+    "eligible_countries": [
+      "IN"
+    ],
+    "duration_months": 3,
+    "stipend_monthly_inr": 15000,
+    "graduation_years": null,
+    "status": "active",
+    "is_internship": true,
+    "url": "https://example.invalid/jobs/10"
+  },
+  {
+    "id": "fixture-011",
+    "synthetic": true,
+    "case": "additional",
+    "title": "Quality Engineering Intern",
+    "company": "Fictional Studio 11",
+    "description": "Write automated API tests in Python and investigate defects.",
+    "skills": [
+      "Python",
+      "pytest"
+    ],
+    "location": "Pune",
+    "work_mode": "onsite",
+    "role": "qa",
+    "eligible_countries": [
+      "IN"
+    ],
+    "duration_months": 3,
+    "stipend_monthly_inr": 15000,
+    "graduation_years": null,
+    "status": "active",
+    "is_internship": true,
+    "url": "https://example.invalid/jobs/11"
+  },
+  {
+    "id": "fixture-012",
+    "synthetic": true,
+    "case": "additional",
+    "title": "Data Engineering Intern",
+    "company": "Fictional Studio 12",
+    "description": "Build repeatable data imports and validate SQL transformations.",
+    "skills": [
+      "Python",
+      "SQL",
+      "PostgreSQL"
+    ],
+    "location": "Hyderabad",
+    "work_mode": "hybrid",
+    "role": "data",
+    "eligible_countries": [
+      "IN"
+    ],
+    "duration_months": 3,
+    "stipend_monthly_inr": 15000,
+    "graduation_years": null,
+    "status": "active",
+    "is_internship": true,
+    "url": "https://example.invalid/jobs/12"
+  },
+  {
+    "id": "fixture-013",
+    "synthetic": true,
+    "case": "additional",
+    "title": "React Developer Intern",
+    "company": "Fictional Studio 13",
+    "description": "Create TypeScript components and accessible forms in React.",
+    "skills": [
+      "TypeScript",
+      "React"
+    ],
+    "location": "Bengaluru",
+    "work_mode": "onsite",
+    "role": "frontend",
+    "eligible_countries": [
+      "IN"
+    ],
+    "duration_months": 3,
+    "stipend_monthly_inr": 15000,
+    "graduation_years": null,
+    "status": "active",
+    "is_internship": true,
+    "url": "https://example.invalid/jobs/13"
+  },
+  {
+    "id": "fixture-014",
+    "synthetic": true,
+    "case": "additional",
+    "title": "API Developer Intern",
+    "company": "Fictional Studio 14",
+    "description": "Develop FastAPI endpoints and PostgreSQL queries. This fictional team accepts India-based applicants.",
+    "skills": [
+      "Python",
+      "FastAPI",
+      "PostgreSQL"
+    ],
+    "location": "Remote",
+    "work_mode": "remote",
+    "role": "backend",
+    "eligible_countries": [
+      "IN"
+    ],
+    "duration_months": 3,
+    "stipend_monthly_inr": 15000,
+    "graduation_years": null,
+    "status": "active",
+    "is_internship": true,
+    "url": "https://example.invalid/jobs/14"
+  }
+]
