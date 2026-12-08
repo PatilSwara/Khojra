@@ -39,6 +39,8 @@ function App() {
   const [savedBusy, setSavedBusy] = useState(false);
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
   const [total, setTotal] = useState(0);
+  const [syntheticOnly, setSyntheticOnly] = useState(true);
+  const [hasLiveRecords, setHasLiveRecords] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [savedError, setSavedError] = useState("");
@@ -100,16 +102,18 @@ function App() {
     async function bootstrap() {
       try {
         await request<{ mode: string }>("/api/session", { method: "POST" });
-        const [nextProfile, saves, nextFacets] = await Promise.all([
+        const [nextProfile, saves, nextFacets, health] = await Promise.all([
           request<Profile>("/api/profile"),
           request<{ items: Job[] }>("/api/saved-jobs"),
           request<Facets>("/api/facets"),
+          request<{ mode: string }>("/api/health"),
         ]);
         if (!active) return;
         setProfile(nextProfile);
         setSavedJobs(saves.items);
         setSavedIds(new Set(saves.items.map((job) => job.id)));
         setFacets(nextFacets);
+        setHasLiveRecords(health.mode === "stored-offline");
         setReady(true);
       } catch (failure) {
         if (active)
@@ -160,6 +164,7 @@ function App() {
           setMatchRows([]);
         }
         setTotal(data.total);
+        setSyntheticOnly(data.synthetic);
       })
       .catch((failure) => {
         if (controller.signal.aborted) return;
@@ -359,16 +364,18 @@ function App() {
         </nav>
         <span className="offline">
           <i />
-          Jobs API disabled
+          Offline browsing
         </span>
       </header>
       <main>
         <div className="demo">
-          <strong>Synthetic data only</strong>
+          <strong>
+            {hasLiveRecords ? "Stored source listings" : "Synthetic data only"}
+          </strong>
           <span>
-            Fictional opportunities for testing. No real applications or jobs
-            API calls. Profile and saved jobs use an anonymous local demo
-            session.
+            {hasLiveRecords
+              ? "Imported listings may be stale or incomplete; verify the source before applying. Browsing does not call the jobs API. Fictional examples remain marked Demo."
+              : "Fictional opportunities for testing. No real applications or jobs API calls. Profile and saved jobs use an anonymous local demo session."}
           </span>
         </div>
         {sessionMessage && (
@@ -410,7 +417,7 @@ function App() {
             <h1>
               Saved opportunities<span>.</span>
             </h1>
-            <p>These fictional jobs are saved to your local demo session.</p>
+            <p>These jobs are saved to your local demo session.</p>
             {savedError ? (
               <div role="alert" className="error-banner">
                 <p>{savedError}</p>
@@ -735,7 +742,7 @@ function App() {
                         ? "Searching locally…"
                         : error
                           ? "Unable to load results"
-                          : `${total} fictional ${mode === "matches" ? "matches" : "internships"} · ${mode === "matches" ? `${retrieval} retrieval + profile ranking` : "raw keyword baseline"}`}
+                          : `${total} ${syntheticOnly ? "fictional" : "stored"} ${mode === "matches" ? "matches" : "internships"} · ${mode === "matches" ? `${retrieval} retrieval + profile ranking` : "raw keyword baseline"}`}
                     </p>
                   </div>
                   <span className="pill">
@@ -821,7 +828,7 @@ function App() {
         )}
         <footer>
           <span>khojra · Built for the beginning.</span>
-          <span>Stage 5 / Offline reliability</span>
+          <span>Offline internship search</span>
         </footer>
       </main>
       <JobDialog

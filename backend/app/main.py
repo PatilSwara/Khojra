@@ -10,7 +10,9 @@ from backend.app.models import Job
 @asynccontextmanager
 async def lifespan(app):
     if os.getenv("KHOJRA_ALLOW_LIVE_IMPORT", "false").lower() != "false":
-        raise RuntimeError("Live imports are not implemented or allowed in Stage 4")
+        raise RuntimeError(
+            "Live imports are available only through the explicit audit CLI"
+        )
     yield
 
 
@@ -18,7 +20,14 @@ app = FastAPI(title="Khojra local search and matching", lifespan=lifespan)
 FIELDS = [
     c
     for c in Job.__table__.columns
-    if c.name not in {"search_document", "skill_text", "content_hash"}
+    if c.name
+    not in {
+        "search_document",
+        "skill_text",
+        "content_hash",
+        "source_id",
+        "source_id_hash",
+    }
 ]
 
 
@@ -26,7 +35,14 @@ FIELDS = [
 def health():
     with engine.connect() as connection:
         connection.execute(text("SELECT 1"))
-    return {"status": "ok", "mode": "synthetic-offline", "provider_calls": 0}
+        live = connection.execute(
+            select(func.count()).select_from(Job).where(Job.synthetic.is_(False))
+        ).scalar_one()
+    return {
+        "status": "ok",
+        "mode": "stored-offline" if live else "synthetic-offline",
+        "provider_calls": 0,
+    }
 
 
 @app.get("/api/facets")
@@ -93,6 +109,11 @@ def search(
         total = connection.execute(
             select(func.count()).select_from(Job).where(*filters)
         ).scalar_one()
+        live = connection.execute(
+            select(func.count())
+            .select_from(Job)
+            .where(*filters, Job.synthetic.is_(False))
+        ).scalar_one()
         rows = connection.execute(stmt).mappings().all()
     return {
         "items": [dict(row) for row in rows],
@@ -100,7 +121,7 @@ def search(
         "page": page,
         "page_size": page_size,
         "mode": "keyword",
-        "synthetic": True,
+        "synthetic": live == 0,
     }
 
 

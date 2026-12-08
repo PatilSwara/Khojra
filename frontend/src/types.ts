@@ -17,6 +17,13 @@ export type Job = {
   synthetic: boolean;
   url: string;
   imported_at: string;
+  source_provider?: string | null;
+  source_publisher?: string | null;
+  source_country?: string | null;
+  posted_at?: string | null;
+  observed_at?: string | null;
+  salary_currency?: string | null;
+  salary_period?: string | null;
 };
 
 export type HardConstraints = {

@@ -15,6 +15,7 @@ if not test_url or not (make_url(test_url).database or "").endswith("_test"):
     raise RuntimeError("Tests require a PostgreSQL URL with a *_test database name")
 os.environ["DATABASE_URL"] = test_url
 os.environ["KHOJRA_ALLOW_LIVE_IMPORT"] = "false"
+os.environ["KHOJRA_ALLOW_JSEARCH_AUDIT"] = "false"
 
 
 @pytest.fixture(autouse=True)
@@ -44,7 +45,9 @@ def migrated_database():
     command.upgrade(Config(str(ROOT / "alembic.ini")), "head")
     with engine.begin() as connection:
         connection.execute(
-            text("TRUNCATE job_embeddings, saved_jobs, user_profiles, demo_users, jobs")
+            text(
+                "TRUNCATE api_usage, job_embeddings, saved_jobs, user_profiles, demo_users, jobs"
+            )
         )
     assert not import_file(ROOT / "data/synthetic_jobs.json")["errors"]
     yield

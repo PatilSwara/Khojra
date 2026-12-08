@@ -39,6 +39,20 @@ class Job(Base):
     url: Mapped[str] = mapped_column(Text)
     content_hash: Mapped[str] = mapped_column(String(64))
     imported_at: Mapped[object] = mapped_column(DateTime(timezone=True))
+    source_provider: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    source_id: Mapped[str | None] = mapped_column(Text, nullable=True)
+    source_id_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    source_publisher: Mapped[str | None] = mapped_column(Text, nullable=True)
+    source_country: Mapped[str | None] = mapped_column(String(2), nullable=True)
+    source_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    posted_at: Mapped[object | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    observed_at: Mapped[object | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    salary_currency: Mapped[str | None] = mapped_column(String(3), nullable=True)
+    salary_period: Mapped[str | None] = mapped_column(String(20), nullable=True)
     search_document: Mapped[object] = mapped_column(
         TSVECTOR,
         Computed(
@@ -111,3 +125,33 @@ class JobEmbedding(Base):
     content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     embedding: Mapped[list] = mapped_column(JSONB, nullable=False)
     updated_at: Mapped[object] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class ApiUsage(Base):
+    """One conservatively charged provider page, including uncertain failures."""
+
+    __tablename__ = "api_usage"
+    __table_args__ = (
+        CheckConstraint("credits_reserved = 1", name="one_credit_per_page"),
+        CheckConstraint(
+            "status IN ('reserved','captured','failed')", name="valid_api_usage_status"
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    provider: Mapped[str] = mapped_column(String(30), nullable=False)
+    purpose: Mapped[str] = mapped_column(String(30), nullable=False)
+    plan_key: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    query: Mapped[str] = mapped_column(Text, nullable=False)
+    credits_reserved: Mapped[int] = mapped_column(Integer, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False)
+    created_at: Mapped[object] = mapped_column(DateTime(timezone=True), nullable=False)
+    completed_at: Mapped[object | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    http_status: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    latency_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    result_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    snapshot_path: Mapped[str | None] = mapped_column(Text, nullable=True)
+    snapshot_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    failure_code: Mapped[str | None] = mapped_column(String(60), nullable=True)

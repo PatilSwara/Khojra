@@ -245,15 +245,31 @@ export function JobDialog({
             </button>
             {!job.synthetic && job.url && (
               <a href={job.url} target="_blank" rel="noopener noreferrer">
-                Open original listing ↗
+                Open application link ↗
               </a>
             )}
           </div>
           <p className="help">
-            {job.synthetic
-              ? "Source: fictional local fixture. No real application link. "
-              : ""}
-            Imported {new Date(job.imported_at).toLocaleDateString("en-IN")}.
+            {job.synthetic ? (
+              <>
+                Source: fictional local fixture. No real application link.
+                Imported {new Date(job.imported_at).toLocaleDateString("en-IN")}
+                .
+              </>
+            ) : (
+              <>
+                Source:{" "}
+                {job.source_publisher || job.source_provider || "JSearch"}.{" "}
+                Observed{" "}
+                {new Date(
+                  job.observed_at || job.imported_at,
+                ).toLocaleDateString("en-IN")}
+                .
+                {job.posted_at &&
+                  ` Posted ${new Date(job.posted_at).toLocaleDateString("en-IN")}.`}{" "}
+                Verify the listing before applying.
+              </>
+            )}
           </p>
         </>
       )}

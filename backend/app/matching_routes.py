@@ -27,7 +27,13 @@ from backend.app.sessions import (
 )
 
 router = APIRouter()
-INTERNAL_JOB_FIELDS = {"search_document", "skill_text", "content_hash"}
+INTERNAL_JOB_FIELDS = {
+    "search_document",
+    "skill_text",
+    "content_hash",
+    "source_id",
+    "source_id_hash",
+}
 
 
 def public_job(job: Job) -> dict:
@@ -120,7 +126,7 @@ def matches(
         "retrieval_mode": retrieval,
         "candidate_budget": CANDIDATE_BUDGET,
         "embedding_model": MODEL_KEY if retrieval != "keyword" else None,
-        "synthetic": True,
+        "synthetic": all(result["job"]["synthetic"] for result in results),
         "score_note": "Relative ordering points within this method, not a hiring probability or a cross-method score.",
         "retrieval_note": (
             "Semantic similarity finds related wording; it does not prove skills or eligibility."

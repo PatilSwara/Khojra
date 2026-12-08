@@ -40,6 +40,27 @@ const closedJob: Job = {
   company: "Cedar Works",
   status: "closed",
 };
+const storedJob: Job = {
+  ...baseJob,
+  id: "jsearch-test-001",
+  title: "Kafka Backend Intern",
+  company: "Stored Example",
+  description: "Build Kafka APIs from a stored sample page.",
+  skills: ["Python", "Kafka"],
+  work_mode: "unknown",
+  duration_months: null,
+  stipend_monthly_inr: null,
+  graduation_years: null,
+  eligible_countries: null,
+  status: "unknown",
+  synthetic: false,
+  source_provider: "jsearch",
+  source_publisher: "Example source",
+  source_country: "IN",
+  observed_at: "2026-12-08T00:00:00Z",
+  posted_at: "2026-12-01T00:00:00Z",
+  url: "https://careers.example/jobs/kafka",
+};
 const matches: Match[] = [
   {
     job: baseJob,
@@ -121,7 +142,7 @@ const emptyProfile: Profile = {
 
 async function localDemo(
   page: Page,
-  options: { failFirstSession?: boolean } = {},
+  options: { failFirstSession?: boolean; stored?: boolean } = {},
 ) {
   let profile = structuredClone(emptyProfile);
   const saved = new Set([closedJob.id]);
@@ -154,6 +175,12 @@ async function localDemo(
         status: 200,
         contentType: "application/json",
         body: JSON.stringify(body),
+      });
+    if (path === "/api/health")
+      return reply({
+        status: "ok",
+        mode: options.stored ? "stored-offline" : "synthetic-offline",
+        provider_calls: 0,
       });
     if (path === "/api/session" && method === "POST") {
       if (failedSessionStartsRemaining > 0) {
@@ -282,7 +309,12 @@ async function localDemo(
         url.searchParams.get("strict") === "true"
           ? matches.slice(0, 1)
           : matches;
-      const items = url.searchParams.get("q") === "no-results" ? [] : rows;
+      const items =
+        url.searchParams.get("q") === "no-results"
+          ? []
+          : options.stored
+            ? [...rows, { ...matches[1], job: storedJob }]
+            : rows;
       return reply({
         items,
         total: items.length,
@@ -290,19 +322,23 @@ async function localDemo(
         page_size: 6,
         mode: `personalized-${retrieval}`,
         retrieval_mode: retrieval,
-        synthetic: true,
+        synthetic: !options.stored,
       });
     }
     if (path === "/api/search") {
       const items =
-        url.searchParams.get("q") === "no-results" ? [] : [baseJob, staleJob];
+        url.searchParams.get("q") === "no-results"
+          ? []
+          : options.stored
+            ? [baseJob, staleJob, storedJob]
+            : [baseJob, staleJob];
       return reply({
         items,
         total: items.length,
         page: 1,
         page_size: 6,
         mode: "keyword",
-        synthetic: true,
+        synthetic: !options.stored,
       });
     }
     return route.fulfill({ status: 404, body: "Not found" });
@@ -312,7 +348,12 @@ async function localDemo(
     await expect(
       page.getByRole("heading", { name: "Couldn’t start the local demo" }),
     ).toBeVisible();
-  else await expect(page.getByText("2 fictional matches")).toBeVisible();
+  else
+    await expect(
+      page.getByText(
+        options.stored ? "3 stored matches" : "2 fictional matches",
+      ),
+    ).toBeVisible();
   return {
     externalRequests,
     getProfile: () => profile,
@@ -377,6 +418,27 @@ test("match details explain eligibility and relative ranking", async ({
   await expect(
     page.getByRole("button", { name: "Data Analytics Intern" }),
   ).toHaveCount(0);
+  expect(demo.externalRequests).toEqual([]);
+});
+
+test("stored listings remain distinct from fictional demo cards", async ({
+  page,
+}) => {
+  const demo = await localDemo(page, { stored: true });
+  await expect(page.getByText("Stored source listings")).toBeVisible();
+  await expect(page.getByText("Demo", { exact: true })).toHaveCount(2);
+  await page
+    .getByRole("button", { name: "Kafka Backend Intern", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText("Job listing")).toBeVisible();
+  await expect(dialog.getByText(/Source: Example source/)).toBeVisible();
+  await expect(
+    dialog.getByText(/Verify the listing before applying/),
+  ).toBeVisible();
+  await expect(
+    dialog.getByRole("link", { name: /Open application link/ }),
+  ).toHaveAttribute("href", "https://careers.example/jobs/kafka");
   expect(demo.externalRequests).toEqual([]);
 });
 
@@ -653,8 +715,13 @@ test("profile, search, save, edit and reload keep local state", async ({
   await expect(
     page.getByRole("status").filter({ hasText: "Profile saved" }),
   ).toBeVisible();
+  await expect.poll(() => demo.getProfile().skills).toEqual(["SQL"]);
+  await expect(
+    page.getByRole("button", { name: "Save profile" }),
+  ).toBeEnabled();
   await page.getByLabel("Skills", { exact: true }).fill("Python, SQL");
   await page.getByRole("button", { name: "Save profile" }).click();
+  await expect.poll(() => demo.getProfile().skills).toEqual(["Python", "SQL"]);
   await page.reload();
   await page.getByRole("button", { name: "Your profile" }).click();
   await expect(page.getByLabel("Skills", { exact: true })).toHaveValue(

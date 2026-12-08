@@ -97,7 +97,7 @@ def test_external_network_blocked():
 
 def test_live_flag_rejected(monkeypatch):
     monkeypatch.setenv("KHOJRA_ALLOW_LIVE_IMPORT", "true")
-    with pytest.raises(RuntimeError, match="not implemented"):
+    with pytest.raises(RuntimeError, match="explicit audit CLI"):
         with TestClient(app):
             pass
 
