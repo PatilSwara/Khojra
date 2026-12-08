@@ -1,3 +1,13 @@
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public status: number,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
 export async function request<T>(
   path: string,
   options: RequestInit = {},
@@ -18,7 +28,7 @@ export async function request<T>(
     } catch {
       // A plain-text error still receives a useful fallback message.
     }
-    throw new Error(message);
+    throw new ApiError(message, response.status);
   }
   return response.json() as Promise<T>;
 }

@@ -103,6 +103,15 @@ def test_missing_embedding_is_explicit_and_does_not_change_keyword(monkeypatch):
     )
 
 
+def test_personalized_scan_stops_before_loading_a_large_corpus(monkeypatch):
+    monkeypatch.setattr(retrieval, "MAX_EXACT_SCAN_JOBS", 5)
+    client = browser()
+    response = client.get("/api/matches", params={"q": "Python"})
+    assert response.status_code == 503
+    assert "limited to 5 stored internships" in response.json()["detail"]
+    assert client.get("/api/search", params={"q": "Python"}).status_code == 200
+
+
 def test_hybrid_uses_both_keyword_and_semantic_ranks(monkeypatch):
     seed_embeddings(favorite="fixture-002")
     monkeypatch.setattr(retrieval, "embed_query", lambda query: tuple(vector(0)))

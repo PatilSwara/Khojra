@@ -14,9 +14,14 @@ from backend.app.schemas import ProfileInput
 RetrievalMode = Literal["keyword", "semantic", "hybrid"]
 CANDIDATE_BUDGET = 50
 RRF_CONSTANT = 60
+MAX_EXACT_SCAN_JOBS = 1000
 
 
 class EmbeddingsOutdated(RuntimeError):
+    pass
+
+
+class CorpusTooLarge(RuntimeError):
     pass
 
 
@@ -28,9 +33,18 @@ class Retrieved:
 
 
 def _eligible_jobs(db: Session, profile: ProfileInput, strict: bool):
-    rows = db.scalars(
-        select(Job).where(Job.status != "closed", Job.is_internship.is_(True))
-    ).all()
+    active = select(Job).where(Job.status != "closed", Job.is_internship.is_(True))
+    count = db.scalar(
+        select(func.count())
+        .select_from(Job)
+        .where(Job.status != "closed", Job.is_internship.is_(True))
+    )
+    if count > MAX_EXACT_SCAN_JOBS:
+        raise CorpusTooLarge(
+            f"Personalized retrieval is limited to {MAX_EXACT_SCAN_JOBS} stored internships "
+            "until indexed vector search is available."
+        )
+    rows = db.scalars(active).all()
     eligible = {}
     for job in rows:
         result = eligibility(job, profile)

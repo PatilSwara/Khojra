@@ -1,0 +1,73 @@
+name: khojra
+
+x-app-environment: &app-environment
+  DATABASE_URL: postgresql+psycopg://khojra:${KHOJRA_DB_PASSWORD:?Set KHOJRA_DB_PASSWORD in an ignored .env file}@db:5432/khojra
+  KHOJRA_ALLOW_LIVE_IMPORT: "false"
+  KHOJRA_ENABLE_SCHEDULER: "false"
+  HF_HUB_OFFLINE: "1"
+  KHOJRA_ALLOWED_ORIGINS: http://127.0.0.1:5173,http://localhost:5173
+
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: khojra
+      POSTGRES_PASSWORD: ${KHOJRA_DB_PASSWORD:?Set KHOJRA_DB_PASSWORD in an ignored .env file}
+      POSTGRES_DB: khojra
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U khojra -d khojra"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  init:
+    image: khojra-api:local
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment: *app-environment
+    depends_on:
+      db:
+        condition: service_healthy
+    command:
+      - sh
+      - -c
+      - python -m alembic upgrade head && python -m backend.app.import_fixtures data/synthetic_jobs.json
+    restart: "no"
+
+  backend:
+    image: khojra-api:local
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment: *app-environment
+    volumes:
+      - ./local_data/models:/app/local_data/models:ro
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=2)
+      interval: 10s
+      timeout: 3s
+      start_period: 20s
+      retries: 6
+
+  web:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:5173:80"
+
+volumes:
+  postgres_data:

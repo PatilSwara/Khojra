@@ -9,15 +9,22 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from backend.app.embeddings import MODEL_KEY, ModelUnavailable
-from backend.app.models import Job, SavedJob, UserProfile
+from backend.app.models import DemoUser, Job, SavedJob, UserProfile
 from backend.app.retrieval import (
     CANDIDATE_BUDGET,
+    CorpusTooLarge,
     EmbeddingsOutdated,
     personalized_order,
     retrieve,
 )
 from backend.app.schemas import ProfileInput
-from backend.app.sessions import current_user_id, get_db, open_session, verify_origin
+from backend.app.sessions import (
+    clear_session_cookie,
+    current_user_id,
+    get_db,
+    open_session,
+    verify_origin,
+)
 
 router = APIRouter()
 INTERNAL_JOB_FIELDS = {"search_document", "skill_text", "content_hash"}
@@ -45,6 +52,18 @@ def owned_profile(db: Session, user_id) -> UserProfile:
 @router.post("/session", dependencies=[Depends(verify_origin)])
 def session(request: Request, response: Response, db: Session = Depends(get_db)):
     return open_session(request, response, db)
+
+
+@router.delete("/session", dependencies=[Depends(verify_origin)])
+def delete_session(
+    response: Response,
+    user_id=Depends(current_user_id),
+    db: Session = Depends(get_db),
+):
+    db.execute(delete(DemoUser).where(DemoUser.id == user_id))
+    db.commit()
+    clear_session_cookie(response)
+    return {"deleted": True}
 
 
 @router.get("/profile")
@@ -82,7 +101,7 @@ def matches(
         candidates = retrieve(db, profile, query_text, retrieval, strict)
     except ValueError as error:
         raise HTTPException(422, str(error)) from error
-    except (ModelUnavailable, EmbeddingsOutdated) as error:
+    except (ModelUnavailable, EmbeddingsOutdated, CorpusTooLarge) as error:
         raise HTTPException(503, str(error)) from error
     saved_ids = set(
         db.scalars(select(SavedJob.job_id).where(SavedJob.user_id == user_id)).all()
@@ -108,7 +127,7 @@ def matches(
             if retrieval != "keyword"
             else "Keyword retrieval uses the stored listing text."
         ),
-        "scope_note": "Exact retrieval scans the small stored fixture corpus and retains up to 50 candidates; a large live index needs database vector indexing.",
+        "scope_note": "Exact retrieval is capped at 1000 stored internships and retains up to 50 candidates; a larger live index needs database vector indexing.",
     }
 
 

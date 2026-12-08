@@ -402,6 +402,34 @@ select {
   padding: 28px;
   margin-top: 30px;
 }
+.reset-panel {
+  border: 1px solid #e5d8d0;
+  border-radius: 12px;
+  background: #fffefa;
+  margin-top: 26px;
+  padding: 24px 28px;
+}
+.reset-panel h2 {
+  font-size: 14px;
+}
+.reset-panel p {
+  font-size: 12px;
+  line-height: 1.6;
+  color: #7b756e;
+}
+.reset-confirm {
+  border-top: 1px solid #eee4dc;
+  padding-top: 12px;
+}
+.reset-confirm > p {
+  color: #79553e;
+  font-weight: 650;
+}
+.danger {
+  border-color: #9d4d3c;
+  background: #9d4d3c;
+  color: white;
+}
 .profile-actions {
   display: flex;
   gap: 12px;
@@ -585,6 +613,24 @@ dd {
   gap: 12px;
   margin-top: 12px;
   font-size: 12px;
+}
+.session-notice {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  border: 1px solid #c9dfcb;
+  border-radius: 8px;
+  background: #eaf4eb;
+  color: #345e40;
+  padding: 12px 16px;
+  margin-top: 12px;
+  font-size: 12px;
+}
+.session-notice button {
+  flex: none;
+  padding: 6px 9px;
+  font-size: 11px;
 }
 .action-error button {
   flex: none;
@@ -856,6 +902,9 @@ summary:focus-visible {
     margin-top: 30px;
   }
   .profile form {
+    padding: 20px;
+  }
+  .reset-panel {
     padding: 20px;
   }
   footer {

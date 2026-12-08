@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 from fastapi import Depends, HTTPException, Request, Response
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from backend.app.db import engine
@@ -58,6 +58,11 @@ def current_user_id(request: Request, db: Session = Depends(get_db)):
 
 
 def open_session(request: Request, response: Response, db: Session):
+    # No scheduler: a normal browser session start clears expired local demo data.
+    db.execute(
+        delete(DemoUser).where(DemoUser.expires_at <= datetime.now(timezone.utc))
+    )
+    db.commit()
     user = _valid_user(db, request.cookies.get(COOKIE_NAME))
     if user is None:
         token = secrets.token_urlsafe(32)
@@ -87,3 +92,13 @@ def open_session(request: Request, response: Response, db: Session):
         path="/api",
     )
     return {"mode": "anonymous-local-demo"}
+
+
+def clear_session_cookie(response: Response):
+    response.delete_cookie(
+        key=COOKIE_NAME,
+        path="/api",
+        httponly=True,
+        samesite="lax",
+        secure=os.getenv("KHOJRA_COOKIE_SECURE", "false").lower() == "true",
+    )

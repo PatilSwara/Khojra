@@ -2,11 +2,18 @@ import os
 import socket
 from pathlib import Path
 import pytest
+from sqlalchemy.engine.url import make_url
 
 ROOT = Path(__file__).resolve().parents[1]
-os.environ["DATABASE_URL"] = (
-    (ROOT / "local_data/test-database-url.txt").read_text().strip()
+local_url = ROOT / "local_data/test-database-url.txt"
+test_url = (
+    os.getenv("KHOJRA_TEST_DATABASE_URL")
+    or os.getenv("DATABASE_URL")
+    or (local_url.read_text().strip() if local_url.exists() else "")
 )
+if not test_url or not (make_url(test_url).database or "").endswith("_test"):
+    raise RuntimeError("Tests require a PostgreSQL URL with a *_test database name")
+os.environ["DATABASE_URL"] = test_url
 os.environ["KHOJRA_ALLOW_LIVE_IMPORT"] = "false"
 
 

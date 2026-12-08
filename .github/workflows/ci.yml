@@ -1,0 +1,158 @@
+name: Offline checks
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DATABASE_URL: postgresql+psycopg://khojra:ci-local-only@127.0.0.1:5432/khojra_test
+      KHOJRA_ALLOW_LIVE_IMPORT: "false"
+      KHOJRA_ENABLE_SCHEDULER: "false"
+      HF_HUB_OFFLINE: "1"
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: khojra
+          POSTGRES_PASSWORD: ci-local-only
+          POSTGRES_DB: khojra_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U khojra -d khojra_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install pinned Python packages
+        run: python -m pip install -r requirements.txt
+      - name: Check Python formatting
+        run: python -m black --check backend tests eval
+      - name: Run offline PostgreSQL tests
+        run: python -m pytest -q
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install pinned frontend packages
+        run: npm ci
+      - name: Build and type-check
+        run: npm run build
+      - name: Install test browser
+        run: npx --no-install playwright install --with-deps chromium
+      - name: Run browser checks with mocked API
+        run: npx --no-install playwright test
+        env:
+          CI: "true"
+
+  container-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      KHOJRA_DB_PASSWORD: ci-local-only
+      COMPOSE_PROJECT_NAME: khojra-ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate Compose configuration
+        run: docker compose config --quiet
+      - name: Build and start offline demo
+        run: docker compose up --build --detach
+      - name: Verify proxied API and fictional search
+        run: |
+          for attempt in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:5173/api/health >/dev/null 2>&1; then
+              break
+            fi
+            sleep 3
+          done
+          python - <<'PY'
+          import http.cookiejar
+          import json
+          import urllib.request
+
+          base = "http://127.0.0.1:5173"
+          opener = urllib.request.build_opener(
+              urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar())
+          )
+          with opener.open(base + "/api/health", timeout=5) as response:
+              health = json.load(response)
+          assert health == {
+              "status": "ok",
+              "mode": "synthetic-offline",
+              "provider_calls": 0,
+          }, health
+          opener.open(
+              urllib.request.Request(base + "/api/session", data=b"", method="POST"),
+              timeout=5,
+          ).close()
+          with opener.open(base + "/api/profile", timeout=5) as response:
+              profile = json.load(response)
+          assert profile["country_code"] == "IN", profile
+          profile["skills"] = ["Python", "SQL"]
+          update_profile = urllib.request.Request(
+              base + "/api/profile",
+              data=json.dumps(profile).encode("utf-8"),
+              headers={"Content-Type": "application/json"},
+              method="PUT",
+          )
+          with opener.open(update_profile, timeout=5) as response:
+              updated = json.load(response)
+          assert updated["skills"] == ["Python", "SQL"], updated
+          with opener.open(base + "/api/matches?q=Python", timeout=5) as response:
+              matches = json.load(response)
+          assert matches["synthetic"] is True and matches["total"] > 0, matches
+          save = urllib.request.Request(
+              base + "/api/saved-jobs/fixture-001", data=b"", method="PUT"
+          )
+          opener.open(save, timeout=5).close()
+          with opener.open(base + "/api/saved-jobs", timeout=5) as response:
+              saved = json.load(response)
+          assert [job["id"] for job in saved["items"]] == ["fixture-001"], saved
+          with opener.open(base + "/api/search", timeout=5) as response:
+              search = json.load(response)
+          assert search["synthetic"] is True and search["total"] == 12, search
+          reset = urllib.request.Request(base + "/api/session", method="DELETE")
+          opener.open(reset, timeout=5).close()
+          opener.open(
+              urllib.request.Request(base + "/api/session", data=b"", method="POST"),
+              timeout=5,
+          ).close()
+          with opener.open(base + "/api/profile", timeout=5) as response:
+              fresh = json.load(response)
+          with opener.open(base + "/api/saved-jobs", timeout=5) as response:
+              empty_saves = json.load(response)
+          assert fresh["skills"] == [] and empty_saves["items"] == [], (fresh, empty_saves)
+          print("Offline container smoke passed: health, search, match, save, and reset.")
+          PY
+      - name: Show container logs on failure
+        if: failure()
+        run: docker compose logs --no-color
+      - name: Remove CI-only containers and volume
+        if: always()
+        run: docker compose down --volumes --remove-orphans

@@ -5,8 +5,15 @@ Set-Location -LiteralPath $project
 $venvPython = Join-Path $project '.venv\Scripts\python.exe'
 $venvReady = $false
 if (Test-Path -LiteralPath $venvPython) {
-    & $venvPython -c 'import sys; assert sys.version_info[:2] == (3, 12)' 2>$null
-    $venvReady = ($LASTEXITCODE -eq 0)
+    try {
+        $ErrorActionPreference = 'Continue'
+        & $venvPython -c 'import sys; assert sys.version_info[:2] == (3, 12)' 2>$null
+        $venvReady = ($LASTEXITCODE -eq 0)
+    } catch {
+        $venvReady = $false
+    } finally {
+        $ErrorActionPreference = 'Stop'
+    }
 }
 if (-not $venvReady) {
     if (-not $PythonPath) {

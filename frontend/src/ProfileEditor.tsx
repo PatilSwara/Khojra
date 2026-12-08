@@ -78,14 +78,21 @@ export function ProfileEditor({
   profile,
   onSave,
   onDiscover,
+  onReset,
 }: {
   profile: Profile;
   onSave: (profile: Profile) => Promise<void>;
   onDiscover: () => void;
+  onReset: () => Promise<void>;
 }) {
   const [draft, setDraft] = useState<Draft>(() => toDraft(profile));
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
+  const [messageError, setMessageError] = useState(false);
+  const [resetExpanded, setResetExpanded] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const [resetMessage, setResetMessage] = useState("");
+  const [resetError, setResetError] = useState(false);
   useEffect(() => {
     const empty =
       !profile.skills.length &&
@@ -118,6 +125,7 @@ export function ProfileEditor({
       setMessage(
         "We found an earlier browser draft. Save it to keep these preferences.",
       );
+      setMessageError(false);
     } else {
       setDraft(toDraft(profile));
     }
@@ -143,6 +151,7 @@ export function ProfileEditor({
       };
     });
     setMessage("");
+    setMessageError(false);
   }
   function setHard(key: keyof HardConstraints, value: boolean) {
     setDraft((current) => ({
@@ -150,6 +159,7 @@ export function ProfileEditor({
       hard_constraints: { ...current.hard_constraints, [key]: value },
     }));
     setMessage("");
+    setMessageError(false);
   }
   function toggleMode(mode: WorkMode) {
     set(
@@ -178,6 +188,7 @@ export function ProfileEditor({
       (hard.stipend && next.min_stipend_monthly_inr === null)
     ) {
       setMessage("Add a value for every requirement marked must match.");
+      setMessageError(true);
       return;
     }
     setSaving(true);
@@ -189,12 +200,35 @@ export function ProfileEditor({
         // The server save succeeded even if browser storage is unavailable.
       }
       setMessage("Profile saved. Your matches now use these preferences.");
+      setMessageError(false);
     } catch (error) {
       setMessage(
         error instanceof Error ? error.message : "Could not save profile.",
       );
+      setMessageError(true);
     } finally {
       setSaving(false);
+    }
+  }
+  async function resetDemo() {
+    setResetting(true);
+    setResetMessage("");
+    setResetError(false);
+    try {
+      await onReset();
+      setResetExpanded(false);
+      setResetMessage(
+        "Fresh local demo started. Profile and saved jobs were cleared.",
+      );
+    } catch (error) {
+      setResetMessage(
+        error instanceof Error
+          ? error.message
+          : "Could not reset the local demo.",
+      );
+      setResetError(true);
+    } finally {
+      setResetting(false);
     }
   }
   return (
@@ -344,17 +378,67 @@ export function ProfileEditor({
           </div>
         </div>
         <div className="profile-actions">
-          <button className="primary" disabled={saving}>
+          <button className="primary" disabled={saving || resetting}>
             {saving ? "Saving…" : "Save profile"}
           </button>
-          <button type="button" onClick={onDiscover}>
+          <button type="button" onClick={onDiscover} disabled={resetting}>
             View matches
           </button>
         </div>
-        <p className="form-message" role="status">
+        <p className="form-message" role={messageError ? "alert" : "status"}>
           {message}
         </p>
       </form>
+      <section className="reset-panel" aria-labelledby="reset-title">
+        <h2 id="reset-title">Reset local demo data</h2>
+        <p>
+          Delete this anonymous profile and its saved jobs from the local demo.
+          This cannot be undone.
+        </p>
+        {resetExpanded ? (
+          <div className="reset-confirm">
+            <p>
+              Delete your profile and saved jobs, then start a fresh local demo?
+            </p>
+            <div className="profile-actions">
+              <button
+                type="button"
+                className="danger"
+                disabled={resetting || saving}
+                onClick={resetDemo}
+              >
+                {resetting ? "Resetting…" : "Delete profile and saved jobs"}
+              </button>
+              <button
+                type="button"
+                disabled={resetting}
+                onClick={() => {
+                  setResetExpanded(false);
+                  setResetMessage("");
+                }}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => {
+              setResetExpanded(true);
+              setResetMessage("");
+            }}
+          >
+            Reset local demo data
+          </button>
+        )}
+        {resetMessage && (
+          <p role={resetError ? "alert" : "status"} className="form-message">
+            {resetMessage}
+          </p>
+        )}
+      </section>
       <p className="help">
         Demo access is tied to an anonymous cookie in this browser. Clearing
         that cookie will lose access to this saved profile. This is not a

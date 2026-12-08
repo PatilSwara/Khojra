@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { request } from "./api";
+import { ApiError, request } from "./api";
 import { JobCard, JobDialog, type SelectedJob } from "./JobViews";
 import { ProfileEditor } from "./ProfileEditor";
 import {
@@ -36,16 +36,64 @@ function App() {
   const [baselineJobs, setBaselineJobs] = useState<Job[]>([]);
   const [matchRows, setMatchRows] = useState<Match[]>([]);
   const [savedJobs, setSavedJobs] = useState<Job[]>([]);
+  const [savedBusy, setSavedBusy] = useState(false);
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
   const [total, setTotal] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [savedError, setSavedError] = useState("");
   const [actionError, setActionError] = useState("");
+  const [sessionMessage, setSessionMessage] = useState("");
   const [selected, setSelected] = useState<SelectedJob | null>(null);
   const [savingId, setSavingId] = useState<string | null>(null);
   const [refresh, setRefresh] = useState(0);
   const [savedRefresh, setSavedRefresh] = useState(0);
+  const recoveringSession = useRef(false);
+
+  async function recoverSession() {
+    if (recoveringSession.current) return;
+    recoveringSession.current = true;
+    setReady(false);
+    setProfile(null);
+    setSavedJobs([]);
+    setSavedIds(new Set());
+    setMatchRows([]);
+    setBaselineJobs([]);
+    setTotal(0);
+    setError("");
+    setSavedError("");
+    setActionError("");
+    setSessionMessage("");
+    setSelected(null);
+    try {
+      await request("/api/session", { method: "POST" });
+      const [nextProfile, nextSaved] = await Promise.all([
+        request<Profile>("/api/profile"),
+        request<{ items: Job[] }>("/api/saved-jobs"),
+      ]);
+      setProfile(nextProfile);
+      setSavedJobs(nextSaved.items);
+      setSavedIds(new Set(nextSaved.items.map((job) => job.id)));
+      setMode("matches");
+      setRetrieval("keyword");
+      setQuery("");
+      setSubmitted("");
+      setSearchMessage("");
+      setFilters(emptyFilters);
+      setStrict(false);
+      setPage(1);
+      setSessionMessage(
+        "Your previous local demo session ended. A fresh session started with an empty profile and saved list.",
+      );
+      setReady(true);
+    } catch {
+      setStartupError(
+        "The local session ended and a fresh demo could not start. Try again when the backend is available.",
+      );
+    } finally {
+      recoveringSession.current = false;
+    }
+  }
 
   useEffect(() => {
     let active = true;
@@ -115,6 +163,10 @@ function App() {
       })
       .catch((failure) => {
         if (controller.signal.aborted) return;
+        if (failure instanceof ApiError && failure.status === 401) {
+          void recoverSession();
+          return;
+        }
         setError(
           failure instanceof Error ? failure.message : "Search is unavailable.",
         );
@@ -128,6 +180,7 @@ function App() {
   useEffect(() => {
     if (!ready || view !== "saved") return;
     let active = true;
+    setSavedBusy(true);
     setSavedError("");
     request<{ items: Job[] }>("/api/saved-jobs")
       .then((data) => {
@@ -136,12 +189,17 @@ function App() {
         setSavedIds(new Set(data.items.map((job) => job.id)));
       })
       .catch((failure) => {
-        if (active)
+        if (active && failure instanceof ApiError && failure.status === 401) {
+          void recoverSession();
+        } else if (active)
           setSavedError(
             failure instanceof Error
               ? failure.message
               : "Could not load saved jobs.",
           );
+      })
+      .finally(() => {
+        if (active) setSavedBusy(false);
       });
     return () => {
       active = false;
@@ -169,13 +227,57 @@ function App() {
     setPage(1);
   }
   async function saveProfile(next: Profile) {
-    const updated = await request<Profile>("/api/profile", {
-      method: "PUT",
-      body: JSON.stringify(next),
-    });
-    setProfile(updated);
-    setPage(1);
-    setRefresh((value) => value + 1);
+    try {
+      const updated = await request<Profile>("/api/profile", {
+        method: "PUT",
+        body: JSON.stringify(next),
+      });
+      setProfile(updated);
+      setPage(1);
+      setRefresh((value) => value + 1);
+    } catch (failure) {
+      if (failure instanceof ApiError && failure.status === 401)
+        void recoverSession();
+      throw failure;
+    }
+  }
+  async function resetDemo() {
+    await request("/api/session", { method: "DELETE" });
+    try {
+      try {
+        localStorage.removeItem("khojra-profile-draft");
+      } catch {
+        // Browser storage is separate from the server's anonymous session.
+      }
+      await request("/api/session", { method: "POST" });
+      const [nextProfile, nextSaved] = await Promise.all([
+        request<Profile>("/api/profile"),
+        request<{ items: Job[] }>("/api/saved-jobs"),
+      ]);
+      setProfile(nextProfile);
+      setSavedJobs(nextSaved.items);
+      setSavedIds(new Set(nextSaved.items.map((job) => job.id)));
+      setMode("matches");
+      setRetrieval("keyword");
+      setQuery("");
+      setSubmitted("");
+      setSearchMessage("");
+      setFilters(emptyFilters);
+      setStrict(false);
+      setPage(1);
+      setSelected(null);
+      setError("");
+      setSavedError("");
+      setActionError("");
+      setSessionMessage("");
+    } catch (failure) {
+      setReady(false);
+      setProfile(null);
+      setStartupError(
+        "The old demo data was deleted, but a fresh session could not start. Try again to create a new local demo.",
+      );
+      throw failure;
+    }
   }
   async function toggleSaved(jobId: string) {
     if (savingId) return;
@@ -194,6 +296,10 @@ function App() {
       setSavedRefresh((value) => value + 1);
       setActionError("");
     } catch (failure) {
+      if (failure instanceof ApiError && failure.status === 401) {
+        void recoverSession();
+        return;
+      }
       setActionError(
         failure instanceof Error
           ? failure.message
@@ -265,6 +371,12 @@ function App() {
             session.
           </span>
         </div>
+        {sessionMessage && (
+          <div className="session-notice" role="status">
+            <span>{sessionMessage}</span>
+            <button onClick={() => setSessionMessage("")}>Dismiss</button>
+          </div>
+        )}
         {actionError && (
           <div className="error-banner action-error" role="alert">
             <span>Couldn’t update saved jobs: {actionError}</span>
@@ -286,6 +398,7 @@ function App() {
           <ProfileEditor
             profile={profile}
             onSave={saveProfile}
+            onReset={resetDemo}
             onDiscover={() => {
               setMode("matches");
               setView("discover");
@@ -298,12 +411,18 @@ function App() {
               Saved opportunities<span>.</span>
             </h1>
             <p>These fictional jobs are saved to your local demo session.</p>
-            {savedError && (
-              <p role="alert" className="error-banner">
-                {savedError}
-              </p>
-            )}
-            {savedJobs.length ? (
+            {savedError ? (
+              <div role="alert" className="error-banner">
+                <p>{savedError}</p>
+                <button onClick={() => setSavedRefresh((value) => value + 1)}>
+                  Try again
+                </button>
+              </div>
+            ) : savedBusy ? (
+              <div className="empty" role="status">
+                Loading saved jobs…
+              </div>
+            ) : savedJobs.length ? (
               <div className="cards saved-list">
                 {savedJobs.map((job) => (
                   <JobCard
@@ -702,7 +821,7 @@ function App() {
         )}
         <footer>
           <span>khojra · Built for the beginning.</span>
-          <span>Stage 4 / Offline retrieval comparison</span>
+          <span>Stage 5 / Offline reliability</span>
         </footer>
       </main>
       <JobDialog
