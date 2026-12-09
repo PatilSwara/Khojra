@@ -43,4 +43,4 @@ A missing model or embeddings produce an explicit error. Compose does not fetch 
 
 CI sets live import and scheduling to false, keeps Hugging Face offline, supplies no JSearch key and never runs the explicit model download or embedding rebuild. The CI database password is a fixed disposable value used only inside the temporary runner. The browser checks block external hosts.
 
-This machine currently has no Docker runtime, so the images and Compose startup cannot be run locally here. A successful GitHub Actions container smoke check is needed before treating container startup as verified. These containers use anonymous local demo sessions and are not a public deployment or production authentication setup.
+The container smoke check has passed in GitHub Actions. These containers use anonymous local demo sessions; the setup is not a public deployment or production authentication system.

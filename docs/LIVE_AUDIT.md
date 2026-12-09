@@ -1,11 +1,11 @@
-# Stage 6 source audit and handoff
+# JSearch source audit
 
 Measured 8 December 2026 (India time). This is a bounded test of JSearch `/search-v2` for Khojra's India internship search. It measures first-page results for eight fixed queries, not India-wide recall, application success or how often listings are truly open.
 
 ## What was run
 
 - Eight one-page queries: software engineering India, backend Bengaluru, frontend Bengaluru, AI/ML India, data science India, QA automation India, software engineering Gurugram and remote software engineering India.
-- All provider calls were explicitly run by the user. Search, matching, tests, startup and report generation used stored PostgreSQL data and made no provider calls.
+- Provider calls were made only through explicit manual audit runs. Search, matching, tests, startup and report generation used stored PostgreSQL data and made no provider calls.
 - Nine credits were reserved. A test isolation error destroyed the saved snapshot for the first call; that credit remains counted, its rows are excluded from snapshot-backed metrics, and the query was recaptured under a new plan key. All eight recaptured/follow-up pages pass their ledger SHA-256 checks. Tests now use isolated snapshots, and capture files are write-once.
 
 ## Measured yield
@@ -47,12 +47,12 @@ The stored count includes four records from the original call that were absent f
 
 The audited source is usable for a **text-rich discovery prototype**. It is weak as the sole basis for precise stipend, work-mode, location or eligibility filters. Khojra therefore keeps unsupported fields unknown, labels source listings unverified and separates its fictional demo records from stored source records. Search and matching never fetch jobs during a user request.
 
-The pinned local BGE-small model has embeddings for all 65 stored source listings and 12 active fictional fixtures. An offline smoke check passed raw search, keyword/semantic/hybrid matching, a source listing detail and saving that listing. Backend tests passed 50/50; the existing mocked browser suite passed 14/14. The search quality labels and nDCG figures elsewhere in the project use agent-drafted fictional fixtures, not this live-source sample or human judgments.
+In the audit workspace, the pinned local BGE-small model had embeddings for all 65 stored source listings and 12 active fictional fixtures. An offline smoke check passed raw search, keyword/semantic/hybrid matching, a source listing detail and saving that listing. Backend tests passed 50/50; the mocked browser suite passed 14/14. The search quality labels and nDCG figures elsewhere in the project use agent-drafted fictional fixtures, not this source sample or human judgments.
 
-## Reproduce without another credit
+## Regenerate from retained local snapshots
 
-With the local PostgreSQL server running, `python -m backend.app.live_report` regenerates the private report and yield figure from checksum-verified snapshots. `python -m backend.app.rebuild_embeddings` refreshes vectors from the pinned local model. The default `python -m backend.app.live_audit --limit 8` is a zero-call plan preview. The only key-bearing execution path is an explicit user-run audit command; ordinary development paths remain offline.
+With the original audit database and retained snapshots available, `python -m backend.app.live_report` regenerates the private report and yield figure from checksum-verified pages. `python -m backend.app.rebuild_embeddings` refreshes vectors from the pinned local model. The snapshots and source listings are not included in this repository, so a fresh clone cannot reproduce these audit counts without collecting its own sample. The default `python -m backend.app.live_audit --limit 8` is a zero-call plan preview. Provider execution requires a separate explicit audit command; ordinary application paths remain offline.
 
-## Next decision
+## Limits and follow-up
 
 Before claiming reliable live recommendations, collect human relevance judgments on real listings, verify application links and expiry, establish a trustworthy source for pay/work mode/eligibility, and handle near-duplicates across different URLs. Exact cosine over PostgreSQL JSONB vectors is capped at 1,000 active internships; an indexed vector backend is needed before scaling. No deployment, real-user adoption or production reliability claim follows from this audit.
