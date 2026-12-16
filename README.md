@@ -71,6 +71,33 @@ npx.cmd --no-install playwright test
 
 To regenerate the fictional-corpus evaluation after building embeddings, run `.\.venv\Scripts\python.exe -m eval.run` from the repository root. GitHub Actions also runs backend, frontend and container smoke checks; see [CI details](docs/CI.md).
 
+### Compare a partial-keyword fallback
+
+After local setup, fixture import and embedding rebuild, activate the project Python environment and run this command from the repository root:
+
+```sh
+python -m eval.compare local_data/development-results.json
+```
+
+Use a fresh output filename for each run. This read-only experiment compares the app’s keyword, semantic and hybrid modes with an evaluation-only variant. When an ordinary multi-term keyword search returns zero hits, the variant retries with OR between the terms.
+
+| Method | Empty searches (out of 11) | Raw nDCG@10 |
+|---|---:|---:|
+| Keyword | 7 | 0.282 |
+| Keyword with fallback | 0 | 0.860 |
+| Semantic | 0 | 0.941 |
+| Hybrid | 0 | 0.941 |
+
+These results use 11 agent-judged development queries over 12 active fictional internships, with 10 eligible or unknown for the fixed profile. Raw nDCG@10 measures the order of the first ten results before profile re-ranking.
+
+For a fresh evaluation, copy the [blank grading workbook](eval/grading-template.xlsx) into `local_data/` as `ratings.xlsx`. Enter queries before opening the shuffled listings, then grade every listing for each used query. Use aliases for the author and grader. Install the optional spreadsheet reader and run:
+
+```sh
+python -m pip install openpyxl
+python -m eval.import_workbook local_data/ratings.xlsx local_data/grades.json
+python -m eval.compare local_data/human-results.json --human local_data/grades.json
+```
+
 ## Current limits
 
 - This is a local demo with anonymous browser sessions, not production authentication or deployment.
